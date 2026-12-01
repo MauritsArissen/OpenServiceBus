@@ -231,8 +231,29 @@ messages, and watch them route through filters and forwarding chains in real tim
 | `OPENSERVICEBUS_CONFIG`                | -                 | Path to a mounted `config.json` for declarative bootstrap                 |
 | `ASPNETCORE_URLS_HOST`                 | `http://+:5300`   | Bind URL for the broker's management Kestrel                              |
 | `ASPNETCORE_URLS_EXPLORER`             | `http://+:5400`   | Bind URL for the Explorer's Kestrel                                       |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`          | -                 | Export traces and metrics over OTLP to this endpoint ([details](#opentelemetry-export)) |
+| `OTEL_SERVICE_NAME`                    | `openservicebus`  | `service.name` of the exported telemetry                                  |
 
 Full reference: [Configuration](Configuration).
+
+## OpenTelemetry export
+
+The image exports OpenServiceBus's own traces and metrics over OTLP as soon as
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. Leave it unset and nothing is exported.
+
+```yaml
+services:
+  openservicebus:
+    image: mauritsarissen/openservicebus:latest
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+```
+
+The broker reports as `openservicebus` and the Explorer as `openservicebus-explorer`
+(override the base name with `OTEL_SERVICE_NAME`). See
+[OpenTelemetry](OpenTelemetry#built-in-export-from-the-standalone-host-and-docker-image)
+for the spans and metrics, the other `OTEL_*` variables and an Aspire dashboard example.
 
 ## Persistence
 

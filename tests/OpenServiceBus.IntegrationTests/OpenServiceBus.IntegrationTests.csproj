@@ -15,7 +15,10 @@
     <PackageReference Include="Shouldly" />
     <PackageReference Include="Azure.Messaging.ServiceBus" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,6 +30,7 @@
     <ProjectReference Include="..\..\src\OpenServiceBus.Amqp\OpenServiceBus.Amqp.csproj" />
     <ProjectReference Include="..\..\src\OpenServiceBus.InMemoryStorage\OpenServiceBus.InMemoryStorage.csproj" />
     <ProjectReference Include="..\..\src\OpenServiceBus.Testing\OpenServiceBus.Testing.csproj" />
+    <ProjectReference Include="..\..\src\OpenServiceBus.Host\OpenServiceBus.Host.csproj" />
   </ItemGroup>
 
 </Project>

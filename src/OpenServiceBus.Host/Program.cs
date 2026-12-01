@@ -5,12 +5,14 @@ using OpenServiceBus.Amqp.Lifecycle;
 using OpenServiceBus.Amqp.Queues;
 using OpenServiceBus.Amqp.Routing;
 using OpenServiceBus.Amqp.WebSockets;
+using OpenServiceBus.Core.Diagnostics;
 using OpenServiceBus.Host;
 using OpenServiceBus.InMemoryStorage.DependencyInjection;
 using OpenServiceBus.InMemoryStorage.Lifecycle;
 using OpenServiceBus.InMemoryStorage.Queues;
 using OpenServiceBus.Management.Endpoints;
 using OpenServiceBus.SqliteStorage.DependencyInjection;
+using OpenServiceBus.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,6 +41,10 @@ if (string.Equals(storageMode, "Sqlite", StringComparison.OrdinalIgnoreCase))
 }
 builder.Services.AddOpenServiceBusInMemoryStorage();
 builder.Services.AddOpenServiceBusAmqp();
+
+builder.AddOpenServiceBusOtlpExport(
+    OtlpExport.ServiceName(builder.Configuration),
+    OpenServiceBusDiagnostics.SourceName);
 
 // ATOM management API on the AMQP port (on by default). The SDK's admin client
 // (ServiceBusAdministrationClient with UseDevelopmentEmulator=true) sends HTTP to the same

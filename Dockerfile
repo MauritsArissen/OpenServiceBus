@@ -15,6 +15,8 @@
 #   OPENSERVICEBUS__WEBSOCKETS__ENABLED  true to start the AMQP-over-WebSocket bridge on :5673
 #   OPENSERVICEBUS_CONFIG                Path to a Microsoft-emulator-compatible config.json
 #                                        for bootstrapping queues/topics/subs at startup.
+#   OTEL_EXPORTER_OTLP_ENDPOINT          Export traces and metrics over OTLP (off when unset).
+#   OTEL_SERVICE_NAME                    service.name to export as (default: openservicebus).
 
 # ─── Build stage ──────────────────────────────────────────────────────────────
 # ─── Explorer SPA stage ───────────────────────────────────────────────────────
