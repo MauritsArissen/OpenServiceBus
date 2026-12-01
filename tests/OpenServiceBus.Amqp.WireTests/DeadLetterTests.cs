@@ -67,7 +67,50 @@ public class DeadLetterTests
     }
 
     [Fact]
-    public async Task Release_LoopPastMaxDeliveryCount_AutoDeadLettersWithMaxDeliveryCountExceededReason()
+    public async Task Release_LoopPastMaxDeliveryCount_KeepsTheMessageAndItsDeliveryCount()
+    {
+        // Arrange
+        await using var harness = await TestListenerHarness.StartAsync();
+        await harness.Queues.CreateAsync(new QueueDescriptor { Name = "bouncy", MaxDeliveryCount = 3 });
+        var factory = CreateClientFactory();
+        var conn = await factory.CreateAsync(new Address(harness.AmqpUri));
+        try
+        {
+            var session = new Session(conn);
+            var sender = new SenderLink(session, "s", "bouncy");
+            await sender.SendAsync(new Message("unread") { Properties = new Properties { MessageId = "b-1" } });
+            var receiver = new ReceiverLink(session, "r", "bouncy");
+
+            // Act
+            for (var i = 0; i < 6; i++)
+            {
+                var m = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
+                m.ShouldNotBeNull($"release {i + 1}");
+                m.Header?.DeliveryCount.ShouldBe(0u, $"release {i + 1} must not count as a delivery attempt");
+                receiver.Release(m);
+            }
+            var last = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
+
+            // Assert
+            last.ShouldNotBeNull();
+            last.Properties?.MessageId.ShouldBe("b-1");
+            last.Header?.DeliveryCount.ShouldBe(0u);
+            receiver.Accept(last);
+            await WaitForCountAsync(harness.Store, "bouncy", expected: 0, TimeSpan.FromSeconds(2));
+            (await harness.Store.CountAsync("bouncy/$DeadLetterQueue")).ShouldBe(0L);
+
+            await receiver.CloseAsync();
+            await sender.CloseAsync();
+            await session.CloseAsync();
+        }
+        finally
+        {
+            await conn.CloseAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Abandon_LoopPastMaxDeliveryCount_AutoDeadLettersWithMaxDeliveryCountExceededReason()
     {
         // Arrange
         await using var harness = await TestListenerHarness.StartAsync();
@@ -87,7 +130,7 @@ public class DeadLetterTests
                 var m = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
                 m.ShouldNotBeNull($"attempt {i + 1}");
                 m.Header?.DeliveryCount.ShouldBe((uint)i, $"attempt {i + 1} should see delivery-count {i}");
-                receiver.Release(m);
+                receiver.Modify(m, deliveryFailed: true);
             }
             await WaitForCountAsync(harness.Store, "noisy", expected: 0, TimeSpan.FromSeconds(2));
             var dlqReceiver = new ReceiverLink(session, "dlq-r", "noisy/$DeadLetterQueue");

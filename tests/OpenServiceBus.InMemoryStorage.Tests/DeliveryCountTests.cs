@@ -39,6 +39,68 @@ public class DeliveryCountTests
     }
 
     [Fact]
+    public async Task TryReleaseAsync_RepeatedReleases_KeepsDeliveryCount()
+    {
+        // Arrange
+        var store = new InMemoryMessageStore();
+        await store.CreateQueueAsync("q");
+        await store.EnqueueAsync("q", [1]);
+
+        // Act + Assert
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var locked = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+            locked.ShouldNotBeNull();
+            locked.Message.DeliveryCount.ShouldBe(0, $"release {attempt} must not count as a delivery attempt");
+            (await store.TryReleaseAsync("q", locked.LockToken)).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ThenAbandon_CountsOnlyTheAbandon()
+    {
+        // Arrange
+        var store = new InMemoryMessageStore();
+        await store.CreateQueueAsync("q");
+        await store.EnqueueAsync("q", [1]);
+        var released = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+        released.ShouldNotBeNull();
+        (await store.TryReleaseAsync("q", released.LockToken)).ShouldBeTrue();
+        var abandoned = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+        abandoned.ShouldNotBeNull();
+
+        // Act
+        (await store.TryAbandonAsync("q", abandoned.LockToken)).ShouldBeTrue();
+        var next = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+
+        // Assert
+        next.ShouldNotBeNull();
+        next.Message.DeliveryCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TryReleaseAsync_ExpiredLock_ReturnsFalseAndExpiryStillCounts()
+    {
+        // Arrange
+        var fakeTime = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var store = new InMemoryMessageStore(fakeTime);
+        await store.CreateQueueAsync("q");
+        await store.EnqueueAsync("q", [1]);
+        var locked = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(5));
+        locked.ShouldNotBeNull();
+        fakeTime.Advance(TimeSpan.FromSeconds(30));
+
+        // Act
+        var settled = await store.TryReleaseAsync("q", locked.LockToken);
+        var next = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(5));
+
+        // Assert
+        settled.ShouldBeFalse();
+        next.ShouldNotBeNull();
+        next.Message.DeliveryCount.ShouldBe(1, "the lock expired before the release, and lock expiry counts");
+    }
+
+    [Fact]
     public async Task ExpireLocks_LockTimedOut_IncrementsDeliveryCountOnNextDelivery()
     {
         // Arrange

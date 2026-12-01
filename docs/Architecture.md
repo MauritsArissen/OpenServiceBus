@@ -106,6 +106,15 @@ Six wire details worth knowing about dispositions and locks, matching real Servi
   collected messages via `$management` afterwards. A message whose receiver went away
   without settling reappears when its lock expires, with a bumped delivery count.
 
+- A `released` outcome on an open link returns the message for redelivery WITHOUT
+  counting a delivery attempt (AMQP 1.0 section 3.4.4: the receiver never acted on it).
+  Only abandon (`modified`) and lock expiry count toward `MaxDeliveryCount`. The .NET SDK
+  releases every message that reaches a receiver link holding credit while no receive
+  call is pending - a receiver that did one batch receive and then sat idle, or a
+  pending receive that timed out. Each such transfer uses up one unit of link credit,
+  so the message goes to another receiver (or the next receive call) once the idle
+  link's credit is spent, without ever reaching the dead-letter queue.
+
 - Settling a peek-lock disposition ECHOES the receiver's outcome (Rejected for
   dead-letter, Modified for abandon/defer, Accepted for complete) instead of blanket
   Accepted. The Java SDK (proton-j) verifies the echoed outcome type and fails every
