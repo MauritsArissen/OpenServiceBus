@@ -85,8 +85,7 @@ docker run -d --name openservicebus --network osb-otel \
 ```
 
 Open <http://localhost:18888>: `openservicebus` shows up under Traces (`osb.send`,
-`osb.receive`, `osb.settle`) and Metrics (`osb.messages.*`, `osb.message.delivery_count`,
-`osb.queue.depth`).
+`osb.receive`, `osb.settle`) and Metrics (`osb.messages.*` and `osb.queue.depth`).
 
 ## Spans (Activities)
 
