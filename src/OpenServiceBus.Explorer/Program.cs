@@ -3,6 +3,7 @@ using OpenServiceBus.Explorer.CannedMessages;
 using OpenServiceBus.Explorer.Environments;
 using OpenServiceBus.Explorer.Metrics;
 using OpenServiceBus.Explorer.Sessions;
+using OpenServiceBus.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +17,10 @@ builder.Services.AddHostedService<DemoLibraryResetService>();
 builder.Services.AddSingleton<MetricsCollector>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MetricsCollector>());
 builder.Services.AddHttpClient();
+
+builder.AddOpenServiceBusOtlpExport(
+    OtlpExport.ServiceName(builder.Configuration, "-explorer"),
+    OpenServiceBus.Explorer.ExplorerTelemetry.Source.Name);
 
 var app = builder.Build();
 
