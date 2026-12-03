@@ -209,6 +209,7 @@ public class RuntimePropertiesTests
         public Task<LockedMessage?> TryDequeueAsync(string queueName, TimeSpan lockDuration, string? associatedLinkName = null, CancellationToken ct = default) => _inner.TryDequeueAsync(queueName, lockDuration, associatedLinkName, ct);
         public Task<bool> TryCompleteAsync(string queueName, Guid lockToken, CancellationToken ct = default) => _inner.TryCompleteAsync(queueName, lockToken, ct);
         public Task<bool> TryAbandonAsync(string queueName, Guid lockToken, CancellationToken ct = default) => _inner.TryAbandonAsync(queueName, lockToken, ct);
+        public Task<bool> TryReleaseAsync(string queueName, Guid lockToken, CancellationToken ct = default) => _inner.TryReleaseAsync(queueName, lockToken, ct);
         public int ExpireLocks(string queueName, DateTimeOffset now) => _inner.ExpireLocks(queueName, now);
         public Task<DateTimeOffset?> TryRenewLockAsync(string queueName, Guid lockToken, TimeSpan lockDuration, string? requestingLinkName = null, CancellationToken ct = default) => _inner.TryRenewLockAsync(queueName, lockToken, lockDuration, requestingLinkName, ct);
         public Task<StoredMessage?> TryRemoveLockedAsync(string queueName, Guid lockToken, CancellationToken ct = default) => _inner.TryRemoveLockedAsync(queueName, lockToken, ct);

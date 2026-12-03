@@ -6,7 +6,7 @@ Canonical smoke sequence - identical across the dotnet/node/java/python smokes:
   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
   -> queue dedup -> topic dedup -> batch dedup -> lock lost -> topic schedule
   -> correlation filter -> system props -> batch receive -> hierarchical names
-  -> topic runtime props -> many links
+  -> topic runtime props -> many links -> idle receiver
   (-> abandon props runs in the other three smokes; azure-servicebus for Python does not
    expose propertiesToModify on its settlement methods, so there is nothing to exercise)
   (-> cross-entity txn runs in the dotnet and java smokes; azure-servicebus for Python
@@ -690,6 +690,32 @@ def run() -> None:
         check("many links", ml_ok, "" if ml_ok else (ml_errors[0] if ml_errors else "no message"))
         http("DELETE", f"{base}/{ml_queue}?api-version=2021-05")
         http("DELETE", f"{base}/{ml_probe}?api-version=2021-05")
+
+        # 33. idle receiver - a receiver that took one message out of a larger batch and
+        # then sits idle still holds link credit. When the unsettled message's lock expires
+        # the broker hands it back to that link, and a client with no receive pending
+        # settles it as released. Released must not count as a delivery attempt (issue
+        # #99): the next receive gets the message with its delivery count up by one (the
+        # lock expiry) and nothing is dead-lettered.
+        ir_queue = f"smoke-idle-{stamp}"
+        http("PUT", f"{base}/{ir_queue}?api-version=2021-05", atom_entry(
+            '<QueueDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">'
+            "<LockDuration>PT5S</LockDuration><MaxDeliveryCount>3</MaxDeliveryCount></QueueDescription>"))
+        with client.get_queue_sender(ir_queue) as ir_sender:
+            ir_sender.send_messages(ServiceBusMessage("wait for me", message_id=f"ir-{stamp}"))
+        with client.get_queue_receiver(ir_queue) as ir_receiver:
+            ir_first = ir_receiver.receive_messages(max_message_count=10, max_wait_time=5)
+            time.sleep(7)
+            ir_again = ir_receiver.receive_messages(max_message_count=10, max_wait_time=10)
+            for ir_msg in ir_again:
+                ir_receiver.complete_message(ir_msg)
+        with client.get_queue_receiver(ir_queue, sub_queue=ServiceBusSubQueue.DEAD_LETTER) as ir_dlq:
+            ir_dead = ir_dlq.peek_messages(max_message_count=10)
+        ir_ok = (len(ir_first) == 1 and len(ir_again) == 1 and ir_again[0].message_id == f"ir-{stamp}"
+                 and ir_again[0].delivery_count == ir_first[0].delivery_count + 1 and not ir_dead)
+        check("idle receiver", ir_ok, "" if ir_ok else (
+            "dead-lettered" if ir_dead else "no redelivery" if not ir_again else "delivery count"))
+        http("DELETE", f"{base}/{ir_queue}?api-version=2021-05")
 
 
 try:

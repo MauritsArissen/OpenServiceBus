@@ -120,7 +120,7 @@ public class AnnotationsTests
     }
 
     [Fact]
-    public async Task Receive_RepeatedReleasesOnSameMessage_IncrementsHeaderDeliveryCountEachRedelivery()
+    public async Task Receive_RepeatedAbandonsOnSameMessage_IncrementsHeaderDeliveryCountEachRedelivery()
     {
         // Arrange
         await using var harness = await TestListenerHarness.StartAsync();
@@ -137,10 +137,10 @@ public class AnnotationsTests
             // Act
             var first = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
             first.ShouldNotBeNull();
-            receiver.Release(first);
+            receiver.Modify(first, deliveryFailed: true);
             var second = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
             second.ShouldNotBeNull();
-            receiver.Release(second);
+            receiver.Modify(second, deliveryFailed: true);
             var third = await receiver.ReceiveAsync(TimeSpan.FromSeconds(5));
             third.ShouldNotBeNull();
             receiver.Accept(third);
@@ -149,7 +149,7 @@ public class AnnotationsTests
             first.Header.ShouldNotBeNull();
             first.Header.DeliveryCount.ShouldBe(0u, "initial delivery must be count 0");
             second.Header.ShouldNotBeNull();
-            second.Header.DeliveryCount.ShouldBe(1u, "redelivery after release must be count 1");
+            second.Header.DeliveryCount.ShouldBe(1u, "redelivery after abandon must be count 1");
             third.Header.DeliveryCount.ShouldBe(2u);
 
             await receiver.CloseAsync();

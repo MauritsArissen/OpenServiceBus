@@ -20,6 +20,25 @@ receivers that connected while the entity was still active; receivers that are a
 attached simply stop being fed while receive is disabled and resume when re-enabled.
 Scheduling a message counts as a send.
 
+### Receivers attached when receive is disabled
+
+Microsoft's Service Bus emulator detaches receivers that are already attached with
+`MessagingEntityDisabled` once their entity stops accepting receives. OpenServiceBus does
+not: the receiver link stays open, its outstanding credit is parked, and no error reaches
+the client, so a `ServiceBusProcessor` keeps polling quietly and logs nothing while the
+entity is `ReceiveDisabled` or `Disabled`. New receivers still get
+`MessagingEntityDisabled` at attach.
+
+- Messages sent in the meantime wait in the entity and are not delivered, so their
+  delivery count does not change.
+- A receive that was already waiting on the store when the status flipped can still get
+  one message, within about 200 ms of the change.
+- When the status goes back to `Active`, parked links resume within about 200 ms. A link
+  that holds credit but has no receive call pending releases what it gets, and released
+  deliveries do not count toward `MaxDeliveryCount` (see the `released` outcome in
+  Architecture.md), so the waiting messages reach the receivers that are actually
+  receiving instead of the dead-letter queue.
+
 Per-entity specifics:
 
 - **Queues**: as in the table. The dead-letter sub-queue is not affected by the parent's

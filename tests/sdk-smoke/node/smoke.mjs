@@ -6,7 +6,7 @@
 //   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
 //   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
 //   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
-//   -> topic runtime props -> many links
+//   -> topic runtime props -> many links -> idle receiver
 //   (-> cross-entity txn runs in the dotnet and java smokes; @azure/service-bus does not
 //    expose AMQP transactions, so there is nothing to exercise)
 // against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
@@ -671,6 +671,39 @@ const run = async () => {
   check("many links", mlOk, mlOk ? "" : mlAttachError || "no message");
   await fetch(`${httpBase}/${mlQueue}?api-version=2021-05`, { method: "DELETE" });
   await fetch(`${httpBase}/${mlProbe}?api-version=2021-05`, { method: "DELETE" });
+
+  // 33. idle receiver - a receiver that took one message out of a larger batch and then
+  // sits idle still holds link credit. When the unsettled message's lock expires the
+  // broker hands it back to that link, and a client with no receive pending settles it
+  // as released. Released must not count as a delivery attempt (issue #99): the next
+  // receive gets the message with its delivery count up by one (the lock expiry) and
+  // nothing is dead-lettered.
+  const irQueue = `smoke-idle-${stamp}`;
+  await atomPut(irQueue,
+    '<QueueDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">' +
+    "<LockDuration>PT5S</LockDuration><MaxDeliveryCount>3</MaxDeliveryCount></QueueDescription>");
+  const irSender = client.createSender(irQueue);
+  await irSender.sendMessages({ body: "wait for me", messageId: `ir-${stamp}` });
+  await irSender.close();
+  // Auto lock renewal would keep the lock alive through the sleep - disable it.
+  const irReceiver = client.createReceiver(irQueue, { maxAutoLockRenewalDurationInMs: 0 });
+  const irFirst = await irReceiver.receiveMessages(10, { maxWaitTimeInMs: 5_000 });
+  await new Promise((resolve) => setTimeout(resolve, 7000));
+  const irAgain = await irReceiver.receiveMessages(10, { maxWaitTimeInMs: 10_000 });
+  for (const m of irAgain) await irReceiver.completeMessage(m);
+  await irReceiver.close();
+  const irDlq = client.createReceiver(irQueue, { subQueueType: "deadLetter" });
+  const irDead = await irDlq.peekMessages(10);
+  await irDlq.close();
+  const irOk =
+    irFirst.length === 1 &&
+    irAgain.length === 1 &&
+    irAgain[0].messageId === `ir-${stamp}` &&
+    irAgain[0].deliveryCount === irFirst[0].deliveryCount + 1 &&
+    irDead.length === 0;
+  check("idle receiver", irOk,
+    irOk ? "" : irDead.length > 0 ? "dead-lettered" : irAgain.length === 0 ? "no redelivery" : "delivery count");
+  await fetch(`${httpBase}/${irQueue}?api-version=2021-05`, { method: "DELETE" });
 };
 
 const timeout = new Promise((_, rej) =>
