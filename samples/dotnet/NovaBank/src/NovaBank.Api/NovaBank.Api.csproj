@@ -8,8 +8,8 @@
   <ItemGroup>
     <!-- The app talks to Azure Service Bus and nothing else. Whether the other end is the
          real thing or OpenServiceBus is purely a connection-string concern. -->
-    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.18.2" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
   </ItemGroup>
 
 </Project>

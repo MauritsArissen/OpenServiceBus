@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <Description>AMQP 1.0 listener and Service Bus protocol mapping for OpenServiceBus. Built on AMQPNetLite.</Description>
   </PropertyGroup>
 

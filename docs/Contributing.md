@@ -49,13 +49,11 @@ dotnet build --configuration Release
 dotnet test  --configuration Release --no-build
 ```
 
-Multi-targets:
-
-- Libraries: `net8.0` + `net10.0`
-- Executable host + Explorer: `net10.0`
+Everything targets `net10.0`, the current .NET LTS release, with C# 14. `global.json` keeps
+builds on the .NET 10 SDK even when a newer one is installed.
 
 Full regression takes ~30s on a modern laptop. The Azure Functions test needs
-`func` (Azure Functions Core Tools v4) and the .NET 8 runtime on PATH; it skips when
+`func` (Azure Functions Core Tools v4) and the .NET 10 runtime on PATH; it skips when
 either is missing.
 
 ## Conventions

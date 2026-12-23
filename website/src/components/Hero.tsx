@@ -4,7 +4,7 @@ export default function Hero() {
       <div className="mx-auto max-w-5xl px-4 sm:px-6 pt-20 pb-16 sm:pt-24 sm:pb-28">
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-neutral-400 mb-6">
           <span className="rounded-full border border-neutral-800 bg-neutral-900/60 px-2.5 py-1">MIT licensed</span>
-          <span className="rounded-full border border-neutral-800 bg-neutral-900/60 px-2.5 py-1">.NET 8 &amp; .NET 10</span>
+          <span className="rounded-full border border-neutral-800 bg-neutral-900/60 px-2.5 py-1">.NET 10 LTS</span>
           <span className="rounded-full border border-neutral-800 bg-neutral-900/60 px-2.5 py-1">AMQP 1.0</span>
         </div>
         <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight break-words">

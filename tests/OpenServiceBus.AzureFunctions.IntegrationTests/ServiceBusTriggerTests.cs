@@ -18,9 +18,9 @@ public class ServiceBusTriggerTests
         var funcExe = FuncRuntime.FindFunc();
         Skip.If(funcExe is null,
             "Azure Functions Core Tools (`func`) not on PATH. Install: `brew install azure/functions/azure-functions-core-tools@4` or `npm i -g azure-functions-core-tools@4`.");
-        var dotnet8Root = FuncRuntime.DiscoverDotNet8Root();
-        Skip.If(dotnet8Root is null,
-            "Microsoft.NETCore.App 8.x runtime is required to host the Functions worker. Install via `brew install dotnet@8` or the official .NET 8 installer.");
+        var dotnetRoot = FuncRuntime.DiscoverDotNetRoot();
+        Skip.If(dotnetRoot is null,
+            "Microsoft.NETCore.App 10.x runtime is required to host the Functions worker. Install via `brew install dotnet` or the official .NET 10 installer.");
 
         var sampleDir = FuncRuntime.ResolveSampleProjectDir();
         var sentinelPath = Path.Combine(Path.GetTempPath(), $"osb-functions-{Guid.NewGuid():N}.log");
@@ -35,10 +35,8 @@ public class ServiceBusTriggerTests
         var originalSettings = File.ReadAllText(localSettingsPath);
         File.WriteAllText(localSettingsPath, BuildLocalSettings(broker.ConnectionString));
 
-        // The parent test build runs on .NET 10 SDK and writes the sample's obj/bin with SDK 10
-        // paths baked into project.assets.json / dgspec.json. Func will rebuild under SDK 8 in a
-        // moment, and those cached SDK 10 references make MSBuild try to load .NET 10 task DLLs
-        // it can't reach. Nuke the per-project caches first so func starts from a clean slate.
+        // Func builds the sample itself. Drop the caches of the parent test build first so it
+        // starts from a clean slate.
         SafeDelete(Path.Combine(sampleDir, "obj"));
         SafeDelete(Path.Combine(sampleDir, "bin"));
 
@@ -47,7 +45,7 @@ public class ServiceBusTriggerTests
         var stderrBuffer = new StringBuilder();
         try
         {
-            func = StartFunc(sampleDir, funcExe!, dotnet8Root!, sentinelPath, funcPort, stdoutBuffer, stderrBuffer);
+            func = StartFunc(sampleDir, funcExe!, dotnetRoot!, sentinelPath, funcPort, stdoutBuffer, stderrBuffer);
 
             // Act - wait for func host to be ready, then dispatch 100 messages.
             await WaitForFuncReadyAsync(func, stdoutBuffer, stderrBuffer, TimeSpan.FromSeconds(180));
@@ -93,9 +91,9 @@ public class ServiceBusTriggerTests
         var funcExe = FuncRuntime.FindFunc();
         Skip.If(funcExe is null,
             "Azure Functions Core Tools (`func`) not on PATH. Install: `brew install azure/functions/azure-functions-core-tools@4` or `npm i -g azure-functions-core-tools@4`.");
-        var dotnet8Root = FuncRuntime.DiscoverDotNet8Root();
-        Skip.If(dotnet8Root is null,
-            "Microsoft.NETCore.App 8.x runtime is required to host the Functions worker. Install via `brew install dotnet@8` or the official .NET 8 installer.");
+        var dotnetRoot = FuncRuntime.DiscoverDotNetRoot();
+        Skip.If(dotnetRoot is null,
+            "Microsoft.NETCore.App 10.x runtime is required to host the Functions worker. Install via `brew install dotnet` or the official .NET 10 installer.");
 
         var sampleDir = FuncRuntime.ResolveSampleProjectDir();
         var sentinelPath = Path.Combine(Path.GetTempPath(), $"osb-functions-{Guid.NewGuid():N}.log");
@@ -115,7 +113,7 @@ public class ServiceBusTriggerTests
         var stderrBuffer = new StringBuilder();
         try
         {
-            func = StartFunc(sampleDir, funcExe!, dotnet8Root!, sentinelPath, funcPort, stdoutBuffer, stderrBuffer);
+            func = StartFunc(sampleDir, funcExe!, dotnetRoot!, sentinelPath, funcPort, stdoutBuffer, stderrBuffer);
             await WaitForFuncReadyAsync(func, stdoutBuffer, stderrBuffer, TimeSpan.FromSeconds(180));
 
             await using var client = new ServiceBusClient(broker.ConnectionString);
@@ -176,13 +174,13 @@ public class ServiceBusTriggerTests
 
     /// <summary>
     /// Spawns Azure Functions Core Tools via a /bin/sh wrapper so DOTNET_ROOT and PATH are
-    /// scoped to the child (brew's dotnet@8 is keg-only), with `dotnet test`'s injected
+    /// scoped to the child (a versioned brew dotnet is keg-only), with `dotnet test`'s injected
     /// MSBuild/SDK-10 environment variables unset so func's SDK-8 build isn't poisoned.
     /// </summary>
     private static Process StartFunc(
         string sampleDir,
         string funcExe,
-        string dotnet8Root,
+        string dotnetRoot,
         string sentinelPath,
         int funcPort,
         StringBuilder stdoutBuffer,
@@ -192,8 +190,8 @@ public class ServiceBusTriggerTests
         var shellCommand = "unset MSBuildExtensionsPath MSBuildSDKsPath MSBuildLoadMicrosoftTargetsReadOnly " +
                            "DOTNET_HOST_PATH DOTNET_CLI_TELEMETRY_SESSIONID DOTNET_ADD_GLOBAL_TOOLS_TO_PATH " +
                            "DOTNET_NOLOGO MSBuildToolsPath MSBUILD_EXE_PATH MSBuildBinPath; " +
-                           $"export DOTNET_ROOT={ShellQuote(dotnet8Root)}; " +
-                           $"export PATH={ShellQuote(dotnet8Root)}:{ShellQuote(existingPath)}; " +
+                           $"export DOTNET_ROOT={ShellQuote(dotnetRoot)}; " +
+                           $"export PATH={ShellQuote(dotnetRoot)}:{ShellQuote(existingPath)}; " +
                            $"export OSB_FUNCTIONS_SENTINEL_FILE={ShellQuote(sentinelPath)}; " +
                            $"exec {ShellQuote(funcExe)} start --port {funcPort} --verbose";
 

@@ -3,10 +3,10 @@ using System.Diagnostics;
 namespace OpenServiceBus.AzureFunctions.IntegrationTests;
 
 /// <summary>
-/// Helpers for discovering the Azure Functions Core Tools (<c>func</c>) and the .NET 8 runtime
+/// Helpers for discovering the Azure Functions Core Tools (<c>func</c>) and the .NET 10 runtime
 /// required to host the sample isolated-worker app. Tests use these to skip gracefully when
 /// the local environment can't run the gate, and to inject the right <c>DOTNET_ROOT</c>/<c>PATH</c>
-/// into the spawned <c>func</c> process when .NET 8 is installed alongside .NET 10.
+/// into the spawned <c>func</c> process.
 /// </summary>
 internal static class FuncRuntime
 {
@@ -27,13 +27,13 @@ internal static class FuncRuntime
     }
 
     /// <summary>
-    /// Returns the root of a .NET 8 installation usable as <c>DOTNET_ROOT</c>, searching:
-    ///   1) the <c>dotnet</c> on PATH (if it ships .NET 8 alongside),
-    ///   2) Homebrew keg-only formula <c>dotnet@8</c>,
+    /// Returns the root of a .NET 10 installation usable as <c>DOTNET_ROOT</c>, searching:
+    ///   1) the <c>dotnet</c> on PATH (if it ships .NET 10),
+    ///   2) Homebrew keg-only formula <c>dotnet@10</c>,
     ///   3) the Microsoft system install location.
-    /// Returns null when no usable .NET 8 host is found.
+    /// Returns null when no usable .NET 10 host is found.
     /// </summary>
-    public static string? DiscoverDotNet8Root()
+    public static string? DiscoverDotNetRoot()
     {
         if (RuntimePresentIn(GetDefaultDotnetRoot()))
         {
@@ -42,8 +42,8 @@ internal static class FuncRuntime
 
         string[] candidates =
         {
-            "/opt/homebrew/opt/dotnet@8/libexec",
-            "/usr/local/opt/dotnet@8/libexec",
+            "/opt/homebrew/opt/dotnet@10/libexec",
+            "/usr/local/opt/dotnet@10/libexec",
             "/usr/local/share/dotnet",
             "/usr/share/dotnet",
         };
@@ -62,7 +62,7 @@ internal static class FuncRuntime
         if (string.IsNullOrEmpty(root)) return false;
         var dir = Path.Combine(root, "shared", "Microsoft.NETCore.App");
         if (!Directory.Exists(dir)) return false;
-        return Directory.EnumerateDirectories(dir, "8.*").Any();
+        return Directory.EnumerateDirectories(dir, "10.*").Any();
     }
 
     private static string? GetDefaultDotnetRoot()
