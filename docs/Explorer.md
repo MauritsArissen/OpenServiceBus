@@ -111,7 +111,8 @@ and the inspector can be dragged, and the widths are remembered per browser.
   and counts. Message lists and rules refresh on explicit actions, not on the timer.
 - **Responsive layout** - below tablet width the sidebar becomes an off-canvas drawer
   and toasts pop from the top of the screen instead of the bottom-right corner; the
-  whole UI works on a phone.
+  whole UI works on a phone. The entity header then shows only the message counts; the other
+  settings are on the Overview tab.
 - **Theme** - light, dark or system. System is the default and follows the operating
   system while the page is open; an explicit choice is remembered per browser.
 - **No external assets** - fonts are bundled, so the Explorer renders the same without

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { humanTime, type Selected } from "@/lib/format";
+import { formatSize, humanTime, type Selected } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/store";
 
@@ -31,6 +31,7 @@ export function OverviewTab({ sel, onGoto }: { sel: Selected; onGoto: (tab: stri
               ...(sel.kind === "subscription" ? [["Topic", sel.name] as Row] : []),
               ["Active messages", d?.activeMessageCount ?? "?"],
               ["Dead-lettered", d?.deadLetterMessageCount ?? "?"],
+              ...(d?.sizeInBytes != null ? [["Size", `${formatSize(d.sizeInBytes)} of ${d.maxSizeInMegabytes ?? "?"} MB`] as Row] : []),
               ["Status", d?.status ?? "Active"],
               ...(d?.backingQueueName ? [["Backing queue", d.backingQueueName] as Row] : []),
             ],

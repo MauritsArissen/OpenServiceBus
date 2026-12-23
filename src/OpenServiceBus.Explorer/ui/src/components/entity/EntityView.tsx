@@ -247,27 +247,29 @@ function EntityHeader({ sel, info: d }: { sel: Selected; info: QueueInfo | undef
         ) : (
           <Fact label="Active" value={d?.activeMessageCount ?? "?"} />
         )}
-        <Fact label="Dead-lettered" value={deadLettered ?? "?"} className={cn(!!deadLettered && "text-destructive")} />
+        <Fact label="Dead-lettered" value={deadLettered ?? "?"} valueClassName={cn(!!deadLettered && "text-destructive")} />
         {sel.kind !== "topic" && (
           <>
-            <Fact label="Lock duration" value={humanTime(d?.lockDuration)} />
-            <Fact label="Max delivery" value={d?.maxDeliveryCount ?? "?"} />
+            <Fact label="Lock duration" value={humanTime(d?.lockDuration)} className="max-sm:hidden" />
+            <Fact label="Max delivery" value={d?.maxDeliveryCount ?? "?"} className="max-sm:hidden" />
             {d?.sizeInBytes != null && (
-              <Fact label="Size" value={`${formatSize(d.sizeInBytes)} of ${d.maxSizeInMegabytes ?? "?"} MB`} />
+              <Fact label="Size" value={`${formatSize(d.sizeInBytes)} of ${d.maxSizeInMegabytes ?? "?"} MB`} className="max-sm:hidden" />
             )}
           </>
         )}
-        <Fact label="Default TTL" value={ttl} />
+        <Fact label="Default TTL" value={ttl} className="max-sm:hidden" />
       </dl>
     </header>
   );
 }
 
-function Fact({ label, value, className }: { label: string; value: React.ReactNode; className?: string }) {
+function Fact({ label, value, className, valueClassName }: {
+  label: string; value: React.ReactNode; className?: string; valueClassName?: string;
+}) {
   return (
-    <div className="flex items-baseline gap-1.5">
+    <div className={cn("flex items-baseline gap-1.5", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("font-medium tabular-nums", className)}>{value}</dd>
+      <dd className={cn("font-medium tabular-nums", valueClassName)}>{value}</dd>
     </div>
   );
 }

@@ -240,7 +240,7 @@ export function MessagesTab({ sel, target, isDlq = false }: { sel: Selected; tar
               Peek next {n}
             </Button>
           )}
-          <p className="text-xs text-muted-foreground max-md:basis-full">
+          <p className="text-xs text-muted-foreground">
             {mode === "peek"
               ? cursor != null
                 ? `Continues from sequence ${cursor}`
