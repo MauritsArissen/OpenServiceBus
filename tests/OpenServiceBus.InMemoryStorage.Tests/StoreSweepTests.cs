@@ -212,6 +212,7 @@ public class StoreSweepTests
         public Task<Core.Messaging.LockedMessage?> TryDequeueAsync(string queueName, TimeSpan lockDuration, string? associatedLinkName = null, CancellationToken cancellationToken = default) => inner.TryDequeueAsync(queueName, lockDuration, associatedLinkName, cancellationToken);
         public Task<bool> TryCompleteAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default) => inner.TryCompleteAsync(queueName, lockToken, cancellationToken);
         public Task<bool> TryAbandonAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default) => inner.TryAbandonAsync(queueName, lockToken, cancellationToken);
+        public Task<bool> TryReleaseAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default) => inner.TryReleaseAsync(queueName, lockToken, cancellationToken);
         public int ExpireLocks(string queueName, DateTimeOffset now) => inner.ExpireLocks(queueName, now);
         public Task<DateTimeOffset?> TryRenewLockAsync(string queueName, Guid lockToken, TimeSpan lockDuration, string? requestingLinkName = null, CancellationToken cancellationToken = default) => inner.TryRenewLockAsync(queueName, lockToken, lockDuration, requestingLinkName, cancellationToken);
         public Task<Core.Messaging.StoredMessage?> TryRemoveLockedAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default) => inner.TryRemoveLockedAsync(queueName, lockToken, cancellationToken);

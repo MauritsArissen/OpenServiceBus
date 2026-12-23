@@ -315,6 +315,18 @@ public interface IMessageStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Return a locked message the receiver never acted on (the AMQP <c>released</c> outcome):
+    /// release the lock and make it available for redelivery like <see cref="TryAbandonAsync"/>,
+    /// but without counting a delivery attempt. Stores that do not override this fall back to
+    /// <see cref="TryAbandonAsync"/>.
+    /// </summary>
+    Task<bool> TryReleaseAsync(
+        string queueName,
+        Guid lockToken,
+        CancellationToken cancellationToken = default)
+        => TryAbandonAsync(queueName, lockToken, cancellationToken);
+
+    /// <summary>
     /// Expire any locks whose deadlines have passed. Returns the number of locks released.
     /// Tests can call this directly to drive expiration deterministically.
     /// </summary>

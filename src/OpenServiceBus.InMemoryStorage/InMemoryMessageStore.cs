@@ -481,11 +481,20 @@ public sealed class InMemoryMessageStore : IMessageStore
         string queueName,
         Guid lockToken,
         CancellationToken cancellationToken = default)
+        => Task.FromResult(ReturnLocked(queueName, lockToken, countDelivery: true));
+
+    public Task<bool> TryReleaseAsync(
+        string queueName,
+        Guid lockToken,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(ReturnLocked(queueName, lockToken, countDelivery: false));
+
+    private bool ReturnLocked(string queueName, Guid lockToken, bool countDelivery)
     {
         var state = GetQueue(queueName);
         if (!TryTakeLiveLock(state, lockToken, out var entry))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         if (entry.WasDeferred)
@@ -495,11 +504,18 @@ public sealed class InMemoryMessageStore : IMessageStore
             {
                 state.Messages[entry.SequenceNumber] = msg with { IsDeferred = true };
             }
-            return Task.FromResult(true);
+            return true;
         }
 
-        ReturnToAvailableWithIncrementedDeliveryCount(state, entry.SequenceNumber, entry.SessionId);
-        return Task.FromResult(true);
+        if (countDelivery)
+        {
+            ReturnToAvailableWithIncrementedDeliveryCount(state, entry.SequenceNumber, entry.SessionId);
+        }
+        else
+        {
+            ReturnToAvailable(state, entry.SequenceNumber, entry.SessionId);
+        }
+        return true;
     }
 
     public int ExpireLocks(string queueName, DateTimeOffset now)
@@ -567,6 +583,11 @@ public sealed class InMemoryMessageStore : IMessageStore
         {
             state.Messages[sequenceNumber] = existing with { DeliveryCount = existing.DeliveryCount + 1 };
         }
+        ReturnToAvailable(state, sequenceNumber, sessionId);
+    }
+
+    private static void ReturnToAvailable(QueueState state, long sequenceNumber, string? sessionId)
+    {
         if (sessionId is not null && state.Sessions.TryGetValue(sessionId, out var session))
         {
             session.Available.Writer.TryWrite(sequenceNumber);

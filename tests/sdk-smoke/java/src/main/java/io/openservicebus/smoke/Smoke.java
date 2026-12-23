@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  *   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
  *   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
  *   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
- *   -> topic runtime props -> cross-entity txn -> many links
+ *   -> topic runtime props -> cross-entity txn -> many links -> idle receiver
  * against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
  * Regression guard for GitHub issue #1 (proton-j sends ulong message-ids).
  *
@@ -1132,6 +1132,52 @@ public final class Smoke {
                 HttpResponse.BodyHandlers.ofString());
             http.send(
                 HttpRequest.newBuilder(URI.create(base + "/" + mlProbe + "?api-version=2021-05")).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+
+            // 33. idle receiver - a receiver that took one message out of a larger batch and
+            // then sits idle still holds link credit. When the unsettled message's lock
+            // expires the broker hands it back to that link, and a client with no receive
+            // pending settles it as released. Released must not count as a delivery attempt
+            // (issue #99): the next receive gets the message with its delivery count up by
+            // one (the lock expiry) and nothing is dead-lettered.
+            String irQueue = "smoke-idle-" + stamp;
+            http.send(atomPut.apply(irQueue,
+                "<QueueDescription xmlns=\"" + sbNs + "\">"
+                + "<LockDuration>PT5S</LockDuration><MaxDeliveryCount>3</MaxDeliveryCount></QueueDescription>"),
+                HttpResponse.BodyHandlers.ofString());
+            List<ServiceBusReceivedMessage> irFirst = new ArrayList<>();
+            List<ServiceBusReceivedMessage> irAgain = new ArrayList<>();
+            List<ServiceBusReceivedMessage> irDead = new ArrayList<>();
+            try (ServiceBusSenderClient irSender = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .sender().queueName(irQueue).buildClient();
+                 // Auto lock renewal would keep the lock alive through the sleep - disable it.
+                 ServiceBusReceiverClient irReceiver = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .receiver().queueName(irQueue).disableAutoComplete()
+                    .maxAutoLockRenewDuration(Duration.ZERO).buildClient();
+                 ServiceBusReceiverClient irDlq = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .receiver().queueName(irQueue).subQueue(SubQueue.DEAD_LETTER_QUEUE).buildClient()) {
+                ServiceBusMessage waitForMe = new ServiceBusMessage("wait for me");
+                waitForMe.setMessageId("ir-" + stamp);
+                irSender.sendMessage(waitForMe);
+                irReceiver.receiveMessages(10, Duration.ofSeconds(5)).forEach(irFirst::add);
+                Thread.sleep(7000);
+                irReceiver.receiveMessages(10, Duration.ofSeconds(10)).forEach(irAgain::add);
+                for (ServiceBusReceivedMessage m : irAgain) {
+                    irReceiver.complete(m);
+                }
+                irDlq.peekMessages(10).forEach(irDead::add);
+            }
+            boolean irOk = irFirst.size() == 1 && irAgain.size() == 1
+                && ("ir-" + stamp).equals(irAgain.get(0).getMessageId())
+                && irAgain.get(0).getDeliveryCount() == irFirst.get(0).getDeliveryCount() + 1
+                && irDead.isEmpty();
+            results.add(irOk ? "PASS idle receiver" : "FAIL idle receiver: "
+                + (!irDead.isEmpty() ? "dead-lettered" : irAgain.isEmpty() ? "no redelivery" : "delivery count"));
+            http.send(
+                HttpRequest.newBuilder(URI.create(base + "/" + irQueue + "?api-version=2021-05")).DELETE().build(),
                 HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
             results.add("FAIL admin: " + e);

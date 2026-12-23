@@ -140,7 +140,7 @@ public sealed class QueueReceiverSource : IMessageSource
             // message straight back instead of returning a context no one can send on.
             if (link.IsClosed)
             {
-                await _store.TryAbandonAsync(_entityName, locked.LockToken).ConfigureAwait(false);
+                await _store.TryReleaseAsync(_entityName, locked.LockToken).ConfigureAwait(false);
                 return null!;
             }
 
@@ -295,7 +295,7 @@ public sealed class QueueReceiverSource : IMessageSource
                     break;
 
                 case Released:
-                    settled = _store.TryAbandonAsync(_entityName, lockToken).GetAwaiter().GetResult();
+                    settled = _store.TryReleaseAsync(_entityName, lockToken).GetAwaiter().GetResult();
                     disposition = "abandon";
                     break;
 
@@ -404,7 +404,7 @@ public sealed class QueueReceiverSource : IMessageSource
                     settled = await _store.TryAbandonAsync(_entityName, lockToken).ConfigureAwait(false);
                     break;
                 case Released:
-                    settled = await _store.TryAbandonAsync(_entityName, lockToken).ConfigureAwait(false);
+                    settled = await _store.TryReleaseAsync(_entityName, lockToken).ConfigureAwait(false);
                     break;
                 case Rejected rejected:
                     var (reason, description, dlqProps) = PropertiesToModifyCodec.FromRejected(rejected);
@@ -525,7 +525,7 @@ public sealed class QueueReceiverSource : IMessageSource
         amqp.MessageAnnotations.Map[SequenceNumberSymbol] = locked.Message.SequenceNumber;
         amqp.MessageAnnotations.Map[EnqueuedSequenceNumberSymbol] = locked.Message.EnqueuedSequenceNumber;
         amqp.MessageAnnotations.Map[EnqueuedTimeUtcSymbol] = locked.Message.EnqueuedAt.UtcDateTime;
-        amqp.MessageAnnotations.Map[LockedUntilSymbol] = locked.LockedUntil.UtcDateTime;
+        amqp.MessageAnnotations.Map[LockedUntilSymbol] = LockDeadlines.ToWire(locked.LockedUntil);
         amqp.MessageAnnotations.Map[MessageStateSymbol] = MessageStateActive;
     }
 

@@ -6,7 +6,7 @@
 //   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
 //   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
 //   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
-//   -> topic runtime props -> cross-entity txn -> many links
+//   -> topic runtime props -> cross-entity txn -> many links -> idle receiver
 // against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
 //
 // The main dotnet test suite covers far more, but this smoke keeps the cross-SDK
@@ -668,6 +668,31 @@ try
     Check("many links", mlOk, mlOk ? "" : mlAttachError != "" ? mlAttachError : "no message");
     await admin.DeleteQueueAsync(mlQueue);
     await admin.DeleteQueueAsync(mlProbe);
+
+    // 33. idle receiver - a receiver that took one message out of a larger batch and then
+    // sits idle still holds link credit. When the unsettled message's lock expires the
+    // broker hands it back to that link, and a client with no receive pending settles it
+    // as released. Released must not count as a delivery attempt (issue #99): the next
+    // receive gets the message with its delivery count up by one (the lock expiry) and
+    // nothing is dead-lettered.
+    var irQueue = $"smoke-idle-{stamp}";
+    await admin.CreateQueueAsync(new CreateQueueOptions(irQueue) { LockDuration = TimeSpan.FromSeconds(5), MaxDeliveryCount = 3 });
+    var irSender = client.CreateSender(irQueue);
+    await irSender.SendMessageAsync(new ServiceBusMessage("wait for me") { MessageId = $"ir-{stamp}" });
+    await irSender.CloseAsync();
+    var irReceiver = client.CreateReceiver(irQueue);
+    var irFirst = await irReceiver.ReceiveMessagesAsync(10, TimeSpan.FromSeconds(5));
+    await Task.Delay(TimeSpan.FromSeconds(7));
+    var irAgain = await irReceiver.ReceiveMessagesAsync(10, TimeSpan.FromSeconds(10));
+    foreach (var m in irAgain) await irReceiver.CompleteMessageAsync(m);
+    await irReceiver.CloseAsync();
+    var irDlq = client.CreateReceiver(irQueue, new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+    var irDead = await irDlq.PeekMessagesAsync(10);
+    await irDlq.CloseAsync();
+    var irOk = irFirst.Count == 1 && irAgain.Count == 1 && irAgain[0].MessageId == $"ir-{stamp}"
+        && irAgain[0].DeliveryCount == irFirst[0].DeliveryCount + 1 && irDead.Count == 0;
+    Check("idle receiver", irOk, irOk ? "" : irDead.Count > 0 ? "dead-lettered" : irAgain.Count == 0 ? "no redelivery" : "delivery count");
+    await admin.DeleteQueueAsync(irQueue);
 }
 catch (Exception e)
 {

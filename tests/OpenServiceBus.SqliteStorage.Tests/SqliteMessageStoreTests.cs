@@ -94,6 +94,40 @@ public class SqliteMessageStoreTests
     }
 
     [Fact]
+    public async Task TryRelease_ReturnsMessageToAvailableWithoutBumpingDeliveryCount()
+    {
+        await using var store = NewStore();
+        await store.CreateQueueAsync("q");
+        await store.EnqueueAsync("q", new byte[] { 1 });
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var locked = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+            locked.ShouldNotBeNull();
+            locked.Message.DeliveryCount.ShouldBe(0, $"release {attempt} must not count as a delivery attempt");
+            (await store.TryReleaseAsync("q", locked.LockToken)).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task DeferredThenRelease_ReturnsToDeferredNotActive()
+    {
+        await using var store = NewStore();
+        await store.CreateQueueAsync("q");
+        var enq = await store.EnqueueAsync("q", new byte[] { 1 });
+        var locked = await store.TryDequeueAsync("q", TimeSpan.FromSeconds(30));
+        await store.TryDeferAsync("q", locked!.LockToken);
+        var revived = await store.TryReceiveDeferredAsync("q", enq.SequenceNumber, TimeSpan.FromSeconds(30));
+
+        (await store.TryReleaseAsync("q", revived!.LockToken)).ShouldBeTrue();
+
+        var nothing = await store.TryDequeueAsync("q", TimeSpan.FromMilliseconds(100), cancellationToken: new CancellationTokenSource(200).Token);
+        nothing.ShouldBeNull();
+        var receivedAgain = await store.TryReceiveDeferredAsync("q", enq.SequenceNumber, TimeSpan.FromSeconds(30));
+        receivedAgain.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task ExpireLocks_LockPastDeadline_ReleasesAndIncrementsDeliveryCount()
     {
         var fake = new FakeTimeProvider();
