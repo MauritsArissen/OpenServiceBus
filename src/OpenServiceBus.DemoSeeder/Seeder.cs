@@ -3,6 +3,7 @@ using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenServiceBus.Management.Client;
 
 namespace OpenServiceBus.DemoSeeder;
 
@@ -35,6 +36,7 @@ public sealed class Seeder : BackgroundService
 
         // Wait for the broker to answer, then create the topology.
         await WaitForBrokerAsync(http, ct);
+        SignRequests(http);
         await topology.EnsureAsync(ct);
         _logger.LogInformation("Demo topology ready. Reset every {Min} min; active cap {Cap}.",
             _opts.ResetIntervalSeconds / 60, _opts.MaxActive);
@@ -49,6 +51,7 @@ public sealed class Seeder : BackgroundService
         {
             try
             {
+                SignRequests(http);
                 // Scheduled reset on wall-clock boundaries.
                 var boundary = CurrentBoundary();
                 if (boundary != lastResetBoundary)
@@ -223,6 +226,10 @@ public sealed class Seeder : BackgroundService
         }
         catch { return 0; }
     }
+
+    private void SignRequests(HttpClient http) =>
+        http.DefaultRequestHeaders.Authorization =
+            ManagementSasToken.Create(_opts.ConnectionString, _opts.ManagementUrl, DateTimeOffset.UtcNow);
 
     private long CurrentBoundary() =>
         DateTimeOffset.UtcNow.ToUnixTimeSeconds() / _opts.ResetIntervalSeconds;

@@ -6,7 +6,7 @@ Canonical smoke sequence - identical across the dotnet/node/java/python smokes:
   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
   -> queue dedup -> topic dedup -> batch dedup -> lock lost -> topic schedule
   -> correlation filter -> system props -> batch receive -> hierarchical names
-  -> topic runtime props -> many links -> idle receiver
+  -> topic runtime props -> many links -> idle receiver -> long session handler -> like wildcards
   (-> abandon props runs in the other three smokes; azure-servicebus for Python does not
    expose propertiesToModify on its settlement methods, so there is nothing to exercise)
   (-> cross-entity txn runs in the dotnet and java smokes; azure-servicebus for Python
@@ -46,11 +46,13 @@ def check(name: str, ok: bool, extra: str = "") -> None:
     results.append(f"{'PASS' if ok else 'FAIL'} {name}{' ' + extra if extra else ''}")
 
 
-def http(method: str, url: str, body: "bytes | None" = None) -> "tuple[int, str]":
+def http(method: str, url: str, body: "bytes | None" = None, origin: "str | None" = None) -> "tuple[int, str]":
     """Bare HTTP helper for the ATOM management steps; returns (status, body)."""
     request = urllib.request.Request(url, data=body, method=method)
     if body is not None:
         request.add_header("Content-Type", "application/atom+xml")
+    if origin is not None:
+        request.add_header("Origin", origin)
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, response.read().decode()
@@ -230,9 +232,13 @@ def run() -> None:
         with client.get_queue_sender(purge_queue) as purge_sender:
             purge_sender.send_messages(ServiceBusMessage("one"))
             purge_sender.send_messages(ServiceBusMessage("two"))
+        cross_site_status, _ = http(
+            "DELETE", f"{mgmt_base}/queues/{purge_queue}/messages", origin="https://other-site.example")
         purge_status, purge_body = http("DELETE", f"{mgmt_base}/queues/{purge_queue}/messages")
         with client.get_queue_receiver(purge_queue, max_wait_time=2) as purge_receiver:
             after_purge = purge_receiver.receive_messages(max_message_count=1, max_wait_time=2)
+        check("admin purge cross-site", cross_site_status == 403,
+              "" if cross_site_status == 403 else f"status {cross_site_status}")
         check(
             "admin purge",
             purge_status == 200 and '"purged":2' in purge_body.replace(" ", "") and not after_purge,
@@ -737,6 +743,31 @@ def run() -> None:
         check("long session handler", ls_ok, "" if ls_ok else (
             "message still there" if ls_left else f"locked until {ls_until}"))
         http("DELETE", f"{base}/{ls_queue}?api-version=2021-05")
+
+        # 35. like wildcards
+        lw_topic = f"smoke-like-{stamp}"
+        http("PUT", f"{base}/{lw_topic}?api-version=2021-05", atom_entry(
+            '<TopicDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect"/>'))
+        http("PUT", f"{base}/{lw_topic}/subscriptions/like?api-version=2021-05", atom_entry(
+            '<SubscriptionDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect"/>'))
+        http("DELETE", f"{base}/{lw_topic}/subscriptions/like/rules/$Default?api-version=2021-05")
+        http("PUT", f"{base}/{lw_topic}/subscriptions/like/rules/wild?api-version=2021-05", atom_entry(
+            '<RuleDescription xmlns:i="http://www.w3.org/2001/XMLSchema-instance" '
+            'xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">'
+            '<Filter i:type="SqlFilter">'
+            "<SqlExpression>code LIKE '%a%a%a%a%a%a%a%a%a%a%b'</SqlExpression></Filter></RuleDescription>"))
+        with client.get_topic_sender(lw_topic) as lw_sender:
+            lw_sender.send_messages(ServiceBusMessage(
+                "miss", message_id=f"lw-miss-{stamp}", application_properties={"code": "a" * 200}))
+            lw_sender.send_messages(ServiceBusMessage(
+                "match", message_id=f"lw-match-{stamp}", application_properties={"code": "a" * 200 + "b"}))
+        with client.get_subscription_receiver(lw_topic, "like", max_wait_time=10) as lw_receiver:
+            lw_msgs = lw_receiver.receive_messages(max_message_count=1, max_wait_time=10)
+            for lw_msg in lw_msgs:
+                lw_receiver.complete_message(lw_msg)
+        lw_ok = len(lw_msgs) == 1 and lw_msgs[0].message_id == f"lw-match-{stamp}"
+        check("like wildcards", lw_ok, "" if lw_ok else (lw_msgs[0].message_id if lw_msgs else "no message"))
+        http("DELETE", f"{base}/{lw_topic}?api-version=2021-05")
 
 
 try:

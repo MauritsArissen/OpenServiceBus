@@ -142,18 +142,18 @@ internal sealed class SqlLikeNode : SqlExpressionNode
 {
     private readonly SqlExpressionNode _operand;
     private readonly bool _negate;
-    private readonly System.Text.RegularExpressions.Regex? _staticRegex;
+    private readonly SqlLikePattern? _staticPattern;
     private readonly SqlExpressionNode? _patternNode;
     private readonly SqlExpressionNode? _escapeNode;
 
-    /// <summary>Literal pattern/escape: the regex compiles here so an invalid pattern
+    /// <summary>Literal pattern/escape: the pattern parses here so an invalid pattern
     /// (e.g. a trailing escape character) fails at rule-creation time, and the hot
-    /// evaluation path reuses one regex.</summary>
+    /// evaluation path reuses one parsed pattern.</summary>
     public SqlLikeNode(SqlExpressionNode operand, string pattern, char? escapeChar, bool negate)
     {
         _operand = operand;
         _negate = negate;
-        _staticRegex = SqlEvaluator.BuildLikeRegex(pattern, escapeChar);
+        _staticPattern = SqlLikePattern.Parse(pattern, escapeChar);
     }
 
     /// <summary>Expression pattern/escape (the Service Bus grammar allows both to be any
@@ -173,8 +173,8 @@ internal sealed class SqlLikeNode : SqlExpressionNode
         var value = _operand.Evaluate(message);
         if (value is null) return null;
 
-        var regex = _staticRegex;
-        if (regex is null)
+        var like = _staticPattern;
+        if (like is null)
         {
             var patternValue = _patternNode!.Evaluate(message);
             if (patternValue is null) return null;
@@ -193,10 +193,10 @@ internal sealed class SqlLikeNode : SqlExpressionNode
                 }
                 escapeChar = escape[0];
             }
-            regex = SqlEvaluator.BuildLikeRegex(pattern, escapeChar);
+            like = SqlLikePattern.Parse(pattern, escapeChar);
         }
 
-        var matched = value is string s && regex.IsMatch(s);
+        var matched = value is string s && like.IsMatch(s);
         return _negate ? !matched : matched;
     }
 }

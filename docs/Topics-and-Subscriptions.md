@@ -111,6 +111,9 @@ Supports:
 Invalid expressions (parse errors, non-boolean top level, unknown functions, malformed
 `ESCAPE`) are rejected at rule-creation time - the SDK surfaces `ArgumentException`, the
 same shape real Service Bus produces - instead of being accepted and never matching.
+Expressions nested more than 512 levels deep or with more than 4096 operators are
+rejected the same way, so one filter cannot exhaust the broker's stack. `LIKE` matches the
+whole value, and its cost stays bounded however many wildcards a pattern has.
 A filter that throws at evaluation time (arithmetic on a string property, or - like
 Azure - referencing a nonexistent `sys.` property) counts as a non-match for that
 subscription; it never fails the publish. Property names are case-insensitive, and

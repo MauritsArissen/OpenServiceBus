@@ -3,6 +3,7 @@ using OpenServiceBus.Explorer.CannedMessages;
 using OpenServiceBus.Explorer.Environments;
 using OpenServiceBus.Explorer.Metrics;
 using OpenServiceBus.Explorer.Sessions;
+using OpenServiceBus.Management.Client;
 
 namespace OpenServiceBus.Explorer.Api;
 
@@ -28,6 +29,11 @@ public static class ExplorerEndpoints
 
     private static string ResolveManagementUrl(string? clientValue) =>
         DemoMode && PinnedManagementUrl is not null ? PinnedManagementUrl : (clientValue ?? string.Empty);
+
+    private static string? ResolveManagementCredentials(string? clientValue) =>
+        DemoMode && PinnedConnectionString is not null && PinnedManagementUrl is null
+            ? null
+            : ResolveConnectionString(clientValue);
 
     // Shared with AdminEndpoints - entity CRUD resolves its broker the same pinned-in-demo way.
     internal static string ResolveConnectionString(string? clientValue) =>
@@ -451,7 +457,7 @@ public static class ExplorerEndpoints
         {
             // Start historical sampling of this broker (idempotent).
             var pingMgmt = ResolveManagementUrl(req.ManagementUrl);
-            metrics.RegisterManagementUrl(pingMgmt);
+            metrics.RegisterManagementUrl(pingMgmt, ResolveManagementCredentials(req.ConnectionString));
 
             var http = httpFactory.CreateClient();
             string? mgmtStatus = null;
@@ -523,6 +529,8 @@ public static class ExplorerEndpoints
 
             var suffix = req.DeadLetterOnly == true ? "?subqueue=deadletter" : string.Empty;
             var http = httpFactory.CreateClient();
+            http.DefaultRequestHeaders.Authorization = ManagementSasToken.Create(
+                ResolveManagementCredentials(req.ConnectionString), mgmt, DateTimeOffset.UtcNow);
             HttpResponseMessage resp;
             if (!string.IsNullOrEmpty(req.Topic) && !string.IsNullOrEmpty(req.Subscription))
             {
@@ -721,5 +729,6 @@ public sealed record ResendRequest(string ConnectionString, string Queue, List<l
 public sealed record ResendItemResult(long SequenceNumber, bool Ok, string? MessageId, string? Error);
 public sealed record DeadLetterRequest(string ConnectionString, string Queue, string LockToken, string? Reason, string? Description);
 public sealed record PingRequest(string ConnectionString, string ManagementUrl);
-public sealed record PurgeRequest(string? ManagementUrl, string? Queue, string? Topic, string? Subscription, bool? DeadLetterOnly);
+public sealed record PurgeRequest(
+    string? ManagementUrl, string? Queue, string? Topic, string? Subscription, bool? DeadLetterOnly, string? ConnectionString = null);
 public sealed record BrokerInfo(string? Name, string? Version, string[]? Capabilities);

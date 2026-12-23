@@ -129,10 +129,35 @@ When `RequireSasAuth=true` is set, the broker validates every `put-token` reques
 an authentication failure. Set the SDK connection string's
 `SharedAccessKeyName=`/`SharedAccessKey=` to one of the configured keys.
 
-> ⚠️ Validation currently only applies to clients that perform the `$cbs` handshake (the
-> Azure SDK always does). A raw AMQP client that skips `$cbs` is not yet blocked at
-> `attach` time, so `RequireSasAuth` is an SDK-level check, not a hard security boundary.
-> Treat the broker as a trusted-network dev tool either way.
+A client that skips the `$cbs` handshake is blocked when it attaches a link.
+
+The same keys protect both management APIs: the ATOM API on the AMQP port and the JSON
+API on port 5300. Every request needs a token in the `Authorization` header, except
+`GET /` and `GET /health`, which stay open for probes. A missing or invalid token gets a
+`401`. The Explorer signs its own requests with the key from its connection string. To
+call the JSON API yourself:
+
+```bash
+key_name=RootManageSharedAccessKey
+key=SAS_KEY_VALUE
+resource=http%3A%2F%2Flocalhost%3A5300
+expiry=$(($(date +%s) + 300))
+signature=$(printf '%s\n%s' "$resource" "$expiry" \
+  | openssl dgst -sha256 -hmac "$key" -binary | base64 \
+  | sed 's/+/%2B/g; s,/,%2F,g; s/=/%3D/g')
+curl http://localhost:5300/queues/ \
+  -H "Authorization: SharedAccessSignature sr=$resource&sig=$signature&se=$expiry&skn=$key_name"
+```
+
+Any configured key gives full access; there are no separate Send, Listen, or Manage
+rights. Traffic is not encrypted, so keep the broker on a trusted network either way.
+
+## Browser requests
+
+The JSON management API rejects `POST`, `PUT`, and `DELETE` requests that a browser sends
+from another site or port with a `403`, whether or not SAS is on. Without this, any web
+page you visit could purge a broker on your machine. Command-line tools, SDKs, and server
+code are not affected.
 
 ## Storage mode
 

@@ -55,6 +55,9 @@ unknown entities. Example between-test reset:
 curl -X POST http://localhost:5300/purge
 ```
 
+With `RequireSasAuth=true` these routes need a SAS token, and browser requests from
+another site are always rejected. See [Configuration](Configuration#sas-authentication).
+
 ## OpenServiceBusTestHost
 
 ```csharp

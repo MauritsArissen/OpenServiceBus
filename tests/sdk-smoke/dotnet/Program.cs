@@ -7,6 +7,7 @@
 //   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
 //   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
 //   -> topic runtime props -> cross-entity txn -> many links -> idle receiver
+//   -> long session handler -> like wildcards
 // against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
 //
 // The main dotnet test suite covers far more, but this smoke keeps the cross-SDK
@@ -170,11 +171,15 @@ try
     await purgeSender.SendMessageAsync(new ServiceBusMessage("two"));
     await purgeSender.CloseAsync();
     using var mgmtHttp = new HttpClient();
+    using var crossSite = new HttpRequestMessage(HttpMethod.Delete, $"{mgmtBase}/queues/{purgeQueue}/messages");
+    crossSite.Headers.Add("Origin", "https://other-site.example");
+    var crossSiteStatus = (int)(await mgmtHttp.SendAsync(crossSite)).StatusCode;
     var purgeResp = await mgmtHttp.DeleteAsync($"{mgmtBase}/queues/{purgeQueue}/messages");
     var purgeBody = await purgeResp.Content.ReadAsStringAsync();
     var purgeReceiver = client.CreateReceiver(purgeQueue);
     var afterPurge = await purgeReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(2));
     await purgeReceiver.CloseAsync();
+    Check("admin purge cross-site", crossSiteStatus == 403, crossSiteStatus == 403 ? "" : $"status {crossSiteStatus}");
     Check("admin purge", purgeResp.IsSuccessStatusCode && purgeBody.Contains("\"purged\":2") && afterPurge is null,
         purgeResp.IsSuccessStatusCode ? "" : $"status {(int)purgeResp.StatusCode}");
     await admin.DeleteQueueAsync(purgeQueue);
@@ -713,6 +718,27 @@ try
     var lsOk = lsMsg.MessageId == $"ls-{stamp}" && lsMsg.LockedUntil.Year == 9999 && lsLeft.Count == 0;
     Check("long session handler", lsOk, lsOk ? "" : lsLeft.Count > 0 ? "message still there" : $"locked until {lsMsg.LockedUntil:O}");
     await admin.DeleteQueueAsync(lsQueue);
+
+    // 35. like wildcards
+    var lwTopic = $"smoke-like-{stamp}";
+    await admin.CreateTopicAsync(lwTopic);
+    await admin.CreateSubscriptionAsync(new CreateSubscriptionOptions(lwTopic, "like"),
+        new CreateRuleOptions("wild", new SqlRuleFilter("code LIKE '%a%a%a%a%a%a%a%a%a%a%b'")));
+    var lwSender = client.CreateSender(lwTopic);
+    var lwMiss = new ServiceBusMessage("miss") { MessageId = $"lw-miss-{stamp}" };
+    lwMiss.ApplicationProperties["code"] = new string('a', 200);
+    await lwSender.SendMessageAsync(lwMiss);
+    var lwMatch = new ServiceBusMessage("match") { MessageId = $"lw-match-{stamp}" };
+    lwMatch.ApplicationProperties["code"] = new string('a', 200) + "b";
+    await lwSender.SendMessageAsync(lwMatch);
+    await lwSender.CloseAsync();
+    var lwReceiver = client.CreateReceiver(lwTopic, "like");
+    var lwMsg = await lwReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(10));
+    if (lwMsg is not null) await lwReceiver.CompleteMessageAsync(lwMsg);
+    await lwReceiver.CloseAsync();
+    var lwOk = lwMsg?.MessageId == $"lw-match-{stamp}";
+    Check("like wildcards", lwOk, lwOk ? "" : lwMsg?.MessageId ?? "no message");
+    await admin.DeleteTopicAsync(lwTopic);
 }
 catch (Exception e)
 {

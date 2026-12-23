@@ -110,7 +110,7 @@ export function EntityView() {
           : "Every message (active, scheduled, deferred, locked, and dead-lettered) is removed. The entity itself stays.",
       destructive: true,
       action: async () => {
-        const r = await explorerApi.purge(store.mgmt, target);
+        const r = await explorerApi.purge(store.conn, store.mgmt, target);
         store.clearEntityLocal(address);
         toast.success(`Purged ${r.purged} message(s) from '${label}'`);
         await store.refresh();

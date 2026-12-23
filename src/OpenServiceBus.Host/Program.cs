@@ -74,6 +74,8 @@ var app = builder.Build();
 
 var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0";
 
+app.UseMiddleware<ManagementApiGuard>();
+
 app.MapGet("/", () => Results.Json(new
 {
     name = "OpenServiceBus",

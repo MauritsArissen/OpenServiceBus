@@ -131,9 +131,10 @@ export const explorerApi = {
   // backend to the broker's JSON management API; only enabled when the ping's broker
   // info advertises the "purge" capability.
   purge: (
+    connectionString: string,
     managementUrl: string,
     target: { queue?: string; topic?: string; subscription?: string; deadLetterOnly?: boolean },
-  ) => api<{ purged: number; entities?: number }>("/api/purge", post({ managementUrl, ...target })),
+  ) => api<{ purged: number; entities?: number }>("/api/purge", post({ connectionString, managementUrl, ...target })),
 
   listQueues: (conn: string) => api<QueueInfo[]>("/api/queues" + cs(conn)),
   setStatus: (conn: string, kind: string, name: string, subscription: string | null, status: string) =>

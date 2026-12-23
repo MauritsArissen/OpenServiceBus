@@ -151,7 +151,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                         "Every message on every queue, subscription, and dead-letter queue is removed. Entities and live consumers are untouched.",
                       destructive: true,
                       action: async () => {
-                        const r = await explorerApi.purge(store.mgmt, {});
+                        const r = await explorerApi.purge(store.conn, store.mgmt, {});
                         toast.success(`Purged ${r.purged} message(s) across ${r.entities ?? 0} entities`);
                         await store.refresh();
                       },
