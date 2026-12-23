@@ -64,6 +64,13 @@ Re-running an old run reuses the workflow file from when that run started. To pi
 fix to `pr-preview.yml` on an open PR, close and reopen the PR (or push a new commit),
 then approve the new run.
 
+## Unknown subdomains
+
+The deploy script also writes a catch-all nginx config that redirects any
+`*.openservicebus.net` subdomain without its own server block to the website's 404 page.
+It is deliberately not a `default_server`: the VPS hosts other domains and defines its own
+default, and a second one makes `nginx -t` fail and blocks every preview deploy.
+
 ## Required Actions policy
 
 The workflow runs on `pull_request_target` (that is what lets an approved fork run reach
