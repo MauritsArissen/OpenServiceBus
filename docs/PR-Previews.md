@@ -37,6 +37,33 @@ every run - each new push needs a fresh approval, and the images are built from 
 pinned head SHA shown in the approval UI while the deploy scripts always come from the
 trusted base branch.
 
+### Why the workflow opts in to checking out fork code
+
+Since v6.1.0, `actions/checkout` refuses to check out a fork's code in a
+`pull_request_target` run unless the step sets `allow-unsafe-pr-checkout: true`. The
+`Checkout PR head (image build context)` step sets it, because a preview has to be built
+from the fork's code. These guard rails make that acceptable, so keep them in place when
+changing the workflow:
+
+- **Approval first.** The whole deploy job, checkout included, waits for a maintainer to
+  approve the `PR preview (fork)` environment. Never remove its required reviewer: that
+  approval is what stands between a fork and a run with deploy secrets.
+- **Pinned commit.** The checkout uses the head SHA of the approved run, so a later push
+  cannot change what was approved.
+- **No token in the build context.** The checkout sets `persist-credentials: false`, so
+  the workflow's `GITHUB_TOKEN` is not left behind for a fork's Dockerfile to copy.
+- **Fork code runs only in containers.** It is used as Docker build context and never
+  executed directly on the runner or the VPS host.
+
+Approving still means running someone else's code on the VPS, inside the preview
+containers. Review the diff first, in particular the Dockerfiles and `docker/entrypoint.sh`.
+
+### Retrying after a workflow change
+
+Re-running an old run reuses the workflow file from when that run started. To pick up a
+fix to `pr-preview.yml` on an open PR, close and reopen the PR (or push a new commit),
+then approve the new run.
+
 ## Required Actions policy
 
 The workflow runs on `pull_request_target` (that is what lets an approved fork run reach
