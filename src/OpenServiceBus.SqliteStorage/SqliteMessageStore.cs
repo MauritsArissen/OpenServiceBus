@@ -970,7 +970,8 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
             // For a session receive, only the current lock holder may claim a message. Checking
             // inside the same transaction as the claim keeps sessions exclusive: a receiver whose
             // lock expired (and was handed to someone else) cannot pull from the session.
-            if (sessionId is not null && !SessionLockHeldBy(tx, queueName, sessionId, associatedLinkName, now))
+            var sessionLock = sessionId is null ? null : ReadHeldSessionLock(tx, queueName, sessionId, associatedLinkName, now);
+            if (sessionId is not null && sessionLock is null)
             {
                 tx.Commit();
                 return null;
@@ -1042,7 +1043,7 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
             GetSignal(queueName).KnownEmpty = false;
 
             var lockToken = Guid.NewGuid();
-            var lockedUntil = now + lockDuration;
+            var lockedUntil = sessionLock?.LockedUntil ?? now + lockDuration;
             using (var insertLock = _connection.CreateCommand())
             {
                 insertLock.Transaction = tx;
@@ -1056,7 +1057,7 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
                 insertLock.Parameters.AddWithValue("$q", queueName);
                 insertLock.Parameters.AddWithValue("$seq", msg.SequenceNumber);
                 insertLock.Parameters.AddWithValue("$until", ToUnixMs(lockedUntil));
-                insertLock.Parameters.AddWithValue("$link", (object?)associatedLinkName ?? DBNull.Value);
+                insertLock.Parameters.AddWithValue("$link", (object?)(sessionLock is { } held ? held.LinkName : associatedLinkName) ?? DBNull.Value);
                 insertLock.Parameters.AddWithValue("$sid", (object?)msg.SessionId ?? DBNull.Value);
                 insertLock.ExecuteNonQuery();
             }
@@ -1410,7 +1411,9 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
             SetDeferred(tx, queueName, sequenceNumber, deferred: false);
 
             var lockToken = Guid.NewGuid();
-            var lockedUntil = _timeProvider.GetUtcNow() + lockDuration;
+            var now = _timeProvider.GetUtcNow();
+            var sessionLock = msg.SessionId is null ? null : ReadHeldSessionLock(tx, queueName, msg.SessionId, associatedLinkName, now);
+            var lockedUntil = sessionLock?.LockedUntil ?? now + lockDuration;
             using (var ins = _connection.CreateCommand())
             {
                 ins.Transaction = tx;
@@ -1424,7 +1427,7 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
                 ins.Parameters.AddWithValue("$q", queueName);
                 ins.Parameters.AddWithValue("$seq", sequenceNumber);
                 ins.Parameters.AddWithValue("$until", ToUnixMs(lockedUntil));
-                ins.Parameters.AddWithValue("$link", (object?)associatedLinkName ?? DBNull.Value);
+                ins.Parameters.AddWithValue("$link", (object?)(sessionLock is { } held ? held.LinkName : associatedLinkName) ?? DBNull.Value);
                 ins.Parameters.AddWithValue("$sid", (object?)msg.SessionId ?? DBNull.Value);
                 ins.ExecuteNonQuery();
             }
@@ -1593,10 +1596,11 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
     }
 
     /// <summary>
-    /// True when the session is locked, unexpired, and (if the lock records a holder link) held
-    /// by <paramref name="linkName"/>. Evaluated inside the caller's transaction.
+    /// The session's lock when it is unexpired and (if it records a holder link) held by
+    /// <paramref name="linkName"/>; null otherwise. Evaluated inside the caller's transaction.
     /// </summary>
-    private bool SessionLockHeldBy(SqliteTransaction tx, string queueName, string sessionId, string? linkName, DateTimeOffset now)
+    private (DateTimeOffset LockedUntil, string? LinkName)? ReadHeldSessionLock(
+        SqliteTransaction tx, string queueName, string sessionId, string? linkName, DateTimeOffset now)
     {
         using var cmd = _connection.CreateCommand();
         cmd.Transaction = tx;
@@ -1604,10 +1608,13 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
         cmd.Parameters.AddWithValue("$q", queueName);
         cmd.Parameters.AddWithValue("$sid", sessionId);
         using var rdr = cmd.ExecuteReader();
-        if (!rdr.Read()) return false;
-        if (FromUnixMs(rdr.GetInt64(0)) <= now) return false;
+        if (!rdr.Read()) return null;
+        var lockedUntil = FromUnixMs(rdr.GetInt64(0));
+        if (lockedUntil <= now) return null;
         var holder = rdr.IsDBNull(1) ? null : rdr.GetString(1);
-        return holder is null || linkName is null || string.Equals(holder, linkName, StringComparison.Ordinal);
+        return holder is null || linkName is null || string.Equals(holder, linkName, StringComparison.Ordinal)
+            ? (lockedUntil, holder)
+            : null;
     }
 
     public async Task<DateTimeOffset?> TryRenewSessionLockAsync(
@@ -1651,8 +1658,14 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
             using (var upd = _connection.CreateCommand())
             {
                 upd.Transaction = tx;
-                upd.CommandText = "UPDATE session_locks SET locked_until = $until WHERE queue_name = $q AND session_id = $sid";
+                upd.CommandText = """
+                    UPDATE session_locks SET locked_until = $until WHERE queue_name = $q AND session_id = $sid;
+                    UPDATE locks SET locked_until = $until
+                    WHERE queue_name = $q AND session_id = $sid AND associated_link IS $link AND locked_until > $now;
+                    """;
                 upd.Parameters.AddWithValue("$until", ToUnixMs(newUntil));
+                upd.Parameters.AddWithValue("$link", (object?)link ?? DBNull.Value);
+                upd.Parameters.AddWithValue("$now", ToUnixMs(_timeProvider.GetUtcNow()));
                 upd.Parameters.AddWithValue("$q", queueName);
                 upd.Parameters.AddWithValue("$sid", sessionId);
                 upd.ExecuteNonQuery();

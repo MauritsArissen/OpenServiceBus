@@ -693,6 +693,26 @@ try
         && irAgain[0].DeliveryCount == irFirst[0].DeliveryCount + 1 && irDead.Count == 0;
     Check("idle receiver", irOk, irOk ? "" : irDead.Count > 0 ? "dead-lettered" : irAgain.Count == 0 ? "no redelivery" : "delivery count");
     await admin.DeleteQueueAsync(irQueue);
+
+    // 34. long session handler
+    var lsQueue = $"smoke-long-session-{stamp}";
+    await admin.CreateQueueAsync(new CreateQueueOptions(lsQueue) { LockDuration = TimeSpan.FromSeconds(5), RequiresSession = true });
+    var lsSender = client.CreateSender(lsQueue);
+    await lsSender.SendMessageAsync(new ServiceBusMessage("slow work") { MessageId = $"ls-{stamp}", SessionId = "ls" });
+    await lsSender.CloseAsync();
+    var lsSession = await client.AcceptSessionAsync(lsQueue, "ls");
+    var lsMsg = await lsSession.ReceiveMessageAsync(TimeSpan.FromSeconds(10));
+    for (var i = 0; i < 2; i++)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await lsSession.RenewSessionLockAsync();
+    }
+    await lsSession.CompleteMessageAsync(lsMsg);
+    var lsLeft = await lsSession.PeekMessagesAsync(10);
+    await lsSession.CloseAsync();
+    var lsOk = lsMsg.MessageId == $"ls-{stamp}" && lsMsg.LockedUntil.Year == 9999 && lsLeft.Count == 0;
+    Check("long session handler", lsOk, lsOk ? "" : lsLeft.Count > 0 ? "message still there" : $"locked until {lsMsg.LockedUntil:O}");
+    await admin.DeleteQueueAsync(lsQueue);
 }
 catch (Exception e)
 {

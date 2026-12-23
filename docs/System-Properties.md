@@ -13,7 +13,7 @@ Every delivery (regular receive, session receive, and receive-and-delete) carrie
 | `x-opt-sequence-number` | `SequenceNumber` | Sequence number on the entity the message is delivered from. |
 | `x-opt-enqueue-sequence-number` | `EnqueuedSequenceNumber` | Sequence number assigned by the entity the message was ORIGINALLY sent to. |
 | `x-opt-enqueued-time` | `EnqueuedTime` | UTC time the message landed on the entity. |
-| `x-opt-locked-until` | `LockedUntil` | Peek-lock deadline (peek-lock deliveries). |
+| `x-opt-locked-until` | `LockedUntil` | Peek-lock deadline (peek-lock deliveries). Maximum date for messages received in a session, see [Sessions](Sessions.md). |
 | `x-opt-message-state` | `State` | `Active` (0) on deliveries; see below. |
 
 Peek stamps `x-opt-sequence-number`, `x-opt-enqueue-sequence-number`, `x-opt-enqueued-time`,

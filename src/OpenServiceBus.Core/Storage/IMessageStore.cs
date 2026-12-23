@@ -448,8 +448,10 @@ public interface IMessageStore
     /// <summary>
     /// Wait for and lock the next message belonging to <paramref name="sessionId"/>. Only
     /// callable while a session lock is held; returns null on cancellation or if the lock
-    /// has expired / been released.
+    /// has expired / been released. The message has no lock duration of its own: its lock
+    /// shares the session lock's deadline and moves with it on every session renew.
     /// </summary>
+    /// <param name="messageLockDuration">Not used by the built-in stores; the session lock's deadline applies.</param>
     Task<LockedMessage?> TryDequeueFromSessionAsync(
         string queueName,
         string sessionId,

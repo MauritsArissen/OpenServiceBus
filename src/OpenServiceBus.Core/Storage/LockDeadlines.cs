@@ -10,6 +10,8 @@ public static class LockDeadlines
             : DateTimeOffset.FromUnixTimeMilliseconds(previousMs + 1);
     }
 
+    public static readonly DateTime SessionMessageWire = ToWire(DateTimeOffset.MaxValue);
+
     public static DateTime ToWire(DateTimeOffset value)
     {
         var utc = value.UtcDateTime;

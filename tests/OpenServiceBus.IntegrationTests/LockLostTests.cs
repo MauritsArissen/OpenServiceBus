@@ -140,7 +140,7 @@ public class LockLostTests
     }
 
     [Fact]
-    public async Task SessionSettle_AfterMessageLockExpiry_WithTheSessionStillHeld_ThrowsMessageLockLost()
+    public async Task SessionSettle_PastLockDuration_WithTheSessionRenewed_Succeeds()
     {
         var (host, clock) = await StartAsync("ll-session-msg", requiresSession: true);
         await using var _ = host;
@@ -152,16 +152,51 @@ public class LockLostTests
         var msg = await session.ReceiveMessageAsync(TimeSpan.FromSeconds(10));
         msg.ShouldNotBeNull();
 
-        // Keep the SESSION lock alive across the message lock's expiry: advance to just
-        // before the deadline, renew the session, then advance past the message lock.
+        msg.LockedUntil.Year.ShouldBe(9999);
+
+        for (var i = 0; i < 3; i++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(50));
+            await session.RenewSessionLockAsync();
+        }
+        clock.Advance(TimeSpan.FromSeconds(20));
+
+        await session.CompleteMessageAsync(msg);
+        (await session.PeekMessageAsync()).ShouldBeNull();
+        await session.CloseAsync();
+    }
+
+    [Fact]
+    public async Task SessionDeferredSettle_FollowsTheSessionLock()
+    {
+        var (host, clock) = await StartAsync("ll-session-deferred", requiresSession: true);
+        await using var _ = host;
+        await using var client = new ServiceBusClient(host.ConnectionString);
+        var sender = client.CreateSender("ll-session-deferred");
+        await sender.SendMessageAsync(new ServiceBusMessage("a") { SessionId = "s1" });
+        await sender.SendMessageAsync(new ServiceBusMessage("b") { SessionId = "s1" });
+
+        var session = await client.AcceptSessionAsync("ll-session-deferred", "s1");
+        var sequenceNumbers = new List<long>();
+        for (var i = 0; i < 2; i++)
+        {
+            var msg = await session.ReceiveMessageAsync(TimeSpan.FromSeconds(10));
+            msg.ShouldNotBeNull();
+            await session.DeferMessageAsync(msg);
+            sequenceNumbers.Add(msg.SequenceNumber);
+        }
+
+        var deferred = await session.ReceiveDeferredMessagesAsync(sequenceNumbers);
+        deferred.Count.ShouldBe(2);
+        deferred[0].LockedUntil.Year.ShouldBe(9999);
         clock.Advance(TimeSpan.FromSeconds(50));
         await session.RenewSessionLockAsync();
         clock.Advance(TimeSpan.FromSeconds(20));
+        await session.CompleteMessageAsync(deferred[0]);
 
-        var ex = await Should.ThrowAsync<ServiceBusException>(() => session.CompleteMessageAsync(msg));
-        ex.Reason.ShouldBe(ServiceBusFailureReason.MessageLockLost,
-            "the session is still ours - only the message lock expired");
-        await session.CloseAsync();
+        clock.Advance(PastTheLock);
+        var ex = await Should.ThrowAsync<ServiceBusException>(() => session.CompleteMessageAsync(deferred[1]));
+        ex.Reason.ShouldBe(ServiceBusFailureReason.SessionLockLost);
     }
 
     [Fact]

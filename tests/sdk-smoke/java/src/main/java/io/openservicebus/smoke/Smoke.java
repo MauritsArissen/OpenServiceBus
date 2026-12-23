@@ -1179,6 +1179,43 @@ public final class Smoke {
             http.send(
                 HttpRequest.newBuilder(URI.create(base + "/" + irQueue + "?api-version=2021-05")).DELETE().build(),
                 HttpResponse.BodyHandlers.ofString());
+
+            // 34. long session handler
+            String lsQueue = "smoke-long-session-" + stamp;
+            http.send(atomPut.apply(lsQueue,
+                "<QueueDescription xmlns=\"" + sbNs + "\">"
+                + "<LockDuration>PT5S</LockDuration><RequiresSession>true</RequiresSession></QueueDescription>"),
+                HttpResponse.BodyHandlers.ofString());
+            ServiceBusReceivedMessage lsMsg;
+            List<ServiceBusReceivedMessage> lsLeft = new ArrayList<>();
+            try (ServiceBusSenderClient lsSender = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .sender().queueName(lsQueue).buildClient();
+                 ServiceBusSessionReceiverClient lsClient = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .sessionReceiver().queueName(lsQueue).disableAutoComplete()
+                    .maxAutoLockRenewDuration(Duration.ZERO).buildClient()) {
+                ServiceBusMessage slowWork = new ServiceBusMessage("slow work");
+                slowWork.setMessageId("ls-" + stamp);
+                slowWork.setSessionId("ls");
+                lsSender.sendMessage(slowWork);
+                try (ServiceBusReceiverClient lsSession = lsClient.acceptSession("ls")) {
+                    lsMsg = lsSession.receiveMessages(1, Duration.ofSeconds(10)).iterator().next();
+                    for (int i = 0; i < 2; i++) {
+                        Thread.sleep(3000);
+                        lsSession.renewSessionLock();
+                    }
+                    lsSession.complete(lsMsg);
+                    lsSession.peekMessages(10).forEach(lsLeft::add);
+                }
+            }
+            boolean lsOk = ("ls-" + stamp).equals(lsMsg.getMessageId())
+                && lsMsg.getLockedUntil().getYear() == 9999 && lsLeft.isEmpty();
+            results.add(lsOk ? "PASS long session handler" : "FAIL long session handler: "
+                + (!lsLeft.isEmpty() ? "message still there" : "locked until " + lsMsg.getLockedUntil()));
+            http.send(
+                HttpRequest.newBuilder(URI.create(base + "/" + lsQueue + "?api-version=2021-05")).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
             results.add("FAIL admin: " + e);
         }
