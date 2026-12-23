@@ -9,6 +9,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenServiceBus.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenServiceBus.Amqp\OpenServiceBus.Amqp.csproj" />
     <ProjectReference Include="..\OpenServiceBus.InMemoryStorage\OpenServiceBus.InMemoryStorage.csproj" />
     <ProjectReference Include="..\OpenServiceBus.Management\OpenServiceBus.Management.csproj" />

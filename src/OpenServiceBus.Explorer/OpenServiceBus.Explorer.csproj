@@ -17,6 +17,12 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\OpenServiceBus.Host\Telemetry\OtlpExport.cs" Link="Telemetry\OtlpExport.cs" />
   </ItemGroup>
 
   <ItemGroup>

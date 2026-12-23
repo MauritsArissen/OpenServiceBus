@@ -33,6 +33,8 @@ OpenServiceBus.Host reads configuration from three layers, in order of precedenc
 | `OSB_EXPLORER_CANNED_FILE`                 | -                         | Explorer: committable canned message library file ([details](Canned-Messages)) |
 | `OSB_EXPLORER_ENVIRONMENTS_FILE`           | -                         | Explorer: committable environments file ([details](Canned-Messages)) |
 | `ASPNETCORE_URLS`                          | `http://+:5300`           | Kestrel binding for the management API            |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`              | -                         | Export traces and metrics over OTLP ([details](OpenTelemetry#built-in-export-from-the-standalone-host-and-docker-image)) |
+| `OTEL_SERVICE_NAME`                        | `openservicebus`          | `service.name` of the exported telemetry; the Explorer appends `-explorer` |
 
 ## `config.json` - declarative queue/topic bootstrap
 
