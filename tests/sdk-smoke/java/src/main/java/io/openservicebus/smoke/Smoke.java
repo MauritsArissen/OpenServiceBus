@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
  *   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
  *   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
  *   -> topic runtime props -> cross-entity txn -> many links -> idle receiver
+ *   -> long session handler -> like wildcards
  * against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
  * Regression guard for GitHub issue #1 (proton-j sends ulong message-ids).
  *
@@ -320,6 +321,10 @@ public final class Smoke {
                 purgeSender.sendMessage(new ServiceBusMessage("one"));
                 purgeSender.sendMessage(new ServiceBusMessage("two"));
             }
+            int crossSiteStatus = http.send(
+                HttpRequest.newBuilder(URI.create(mgmtBase + "/queues/" + purgeQueue + "/messages"))
+                    .header("Origin", "https://other-site.example").DELETE().build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode();
             HttpResponse<String> purgeResp = http.send(
                 HttpRequest.newBuilder(URI.create(mgmtBase + "/queues/" + purgeQueue + "/messages"))
                     .DELETE().build(),
@@ -332,6 +337,9 @@ public final class Smoke {
                     afterPurgeEmpty = false;
                 }
             }
+            results.add(crossSiteStatus == 403
+                ? "PASS admin purge cross-site"
+                : "FAIL admin purge cross-site: status " + crossSiteStatus);
             results.add(purgeResp.statusCode() == 200
                     && purgeResp.body().replace(" ", "").contains("\"purged\":2")
                     && afterPurgeEmpty
@@ -1215,6 +1223,48 @@ public final class Smoke {
                 + (!lsLeft.isEmpty() ? "message still there" : "locked until " + lsMsg.getLockedUntil()));
             http.send(
                 HttpRequest.newBuilder(URI.create(base + "/" + lsQueue + "?api-version=2021-05")).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+
+            // 35. like wildcards
+            String lwTopic = "smoke-like-" + stamp;
+            http.send(atomPut.apply(lwTopic,
+                "<TopicDescription xmlns=\"" + sbNs + "\"/>"), HttpResponse.BodyHandlers.ofString());
+            http.send(atomPut.apply(lwTopic + "/subscriptions/like",
+                "<SubscriptionDescription xmlns=\"" + sbNs + "\"/>"), HttpResponse.BodyHandlers.ofString());
+            http.send(
+                HttpRequest.newBuilder(URI.create(base + "/" + lwTopic + "/subscriptions/like/rules/$Default?api-version=2021-05"))
+                    .DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+            http.send(atomPut.apply(lwTopic + "/subscriptions/like/rules/wild",
+                "<RuleDescription xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns=\"" + sbNs + "\">"
+                + "<Filter i:type=\"SqlFilter\"><SqlExpression>code LIKE '%a%a%a%a%a%a%a%a%a%a%b'</SqlExpression>"
+                + "</Filter></RuleDescription>"),
+                HttpResponse.BodyHandlers.ofString());
+            String lwId = null;
+            try (ServiceBusSenderClient lwSender = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .sender().topicName(lwTopic).buildClient();
+                 ServiceBusReceiverClient lwReceiver = new ServiceBusClientBuilder()
+                    .connectionString(conn).retryOptions(retry)
+                    .receiver().topicName(lwTopic).subscriptionName("like")
+                    .disableAutoComplete().buildClient()) {
+                ServiceBusMessage lwMiss = new ServiceBusMessage("miss");
+                lwMiss.setMessageId("lw-miss-" + stamp);
+                lwMiss.getApplicationProperties().put("code", "a".repeat(200));
+                lwSender.sendMessage(lwMiss);
+                ServiceBusMessage lwMatch = new ServiceBusMessage("match");
+                lwMatch.setMessageId("lw-match-" + stamp);
+                lwMatch.getApplicationProperties().put("code", "a".repeat(200) + "b");
+                lwSender.sendMessage(lwMatch);
+                for (ServiceBusReceivedMessage m : lwReceiver.receiveMessages(1, Duration.ofSeconds(10))) {
+                    lwId = m.getMessageId();
+                    lwReceiver.complete(m);
+                }
+            }
+            results.add(("lw-match-" + stamp).equals(lwId)
+                ? "PASS like wildcards" : "FAIL like wildcards: " + (lwId == null ? "no message" : lwId));
+            http.send(
+                HttpRequest.newBuilder(URI.create(base + "/" + lwTopic + "?api-version=2021-05")).DELETE().build(),
                 HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
             results.add("FAIL admin: " + e);

@@ -21,7 +21,12 @@ internal sealed class SqlParser
 {
     private readonly List<SqlToken> _tokens;
     private readonly IReadOnlyDictionary<string, object?>? _parameters;
+    private const int MaxNestingDepth = 512;
+    private const int MaxOperators = 4096;
+
     private int _index;
+    private int _depth;
+    private int _operators;
 
     public SqlParser(string source, IReadOnlyDictionary<string, object?>? parameters = null)
     {
@@ -49,11 +54,31 @@ internal sealed class SqlParser
         return node;
     }
 
+    private SqlExpressionNode Nested(Func<SqlExpressionNode> parse)
+    {
+        if (++_depth > MaxNestingDepth)
+        {
+            throw Error($"Expression is nested more than {MaxNestingDepth} levels deep.");
+        }
+        var node = parse();
+        _depth--;
+        return node;
+    }
+
+    private void CountOperator()
+    {
+        if (++_operators > MaxOperators)
+        {
+            throw Error($"Expression has more than {MaxOperators} operators.");
+        }
+    }
+
     private SqlExpressionNode ParseOr()
     {
         var left = ParseAnd();
         while (Match(SqlTokenKind.KwOr))
         {
+            CountOperator();
             var right = ParseAnd();
             left = new SqlOrNode(left, right);
         }
@@ -65,6 +90,7 @@ internal sealed class SqlParser
         var left = ParseUnary();
         while (Match(SqlTokenKind.KwAnd))
         {
+            CountOperator();
             var right = ParseUnary();
             left = new SqlAndNode(left, right);
         }
@@ -80,7 +106,7 @@ internal sealed class SqlParser
             {
                 return ParseExistsAfterKeyword(negate: true);
             }
-            var inner = ParseUnary();
+            var inner = Nested(ParseUnary);
             return new SqlNotNode(inner);
         }
         return ParsePredicate();
@@ -110,8 +136,8 @@ internal sealed class SqlParser
         {
             // The Service Bus grammar allows pattern and escape to be any string-valued
             // EXPRESSION. When both are string literals (the overwhelmingly common case)
-            // the regex compiles right here, so bad patterns fail at rule creation and
-            // evaluation reuses one regex; otherwise they resolve per message.
+            // the pattern parses right here, so bad patterns fail at rule creation and
+            // evaluation reuses one parsed pattern; otherwise they resolve per message.
             var patternNode = ParseAdditive();
             SqlExpressionNode? escapeNode = null;
             if (Match(SqlTokenKind.KwEscape))
@@ -178,10 +204,12 @@ internal sealed class SqlParser
         {
             if (Match(SqlTokenKind.Plus))
             {
+                CountOperator();
                 left = new SqlArithmeticNode(SqlArithmeticOp.Add, left, ParseMultiplicative());
             }
             else if (Match(SqlTokenKind.Minus))
             {
+                CountOperator();
                 left = new SqlArithmeticNode(SqlArithmeticOp.Subtract, left, ParseMultiplicative());
             }
             else
@@ -198,14 +226,17 @@ internal sealed class SqlParser
         {
             if (Match(SqlTokenKind.Star))
             {
+                CountOperator();
                 left = new SqlArithmeticNode(SqlArithmeticOp.Multiply, left, ParseUnaryArithmetic());
             }
             else if (Match(SqlTokenKind.Slash))
             {
+                CountOperator();
                 left = new SqlArithmeticNode(SqlArithmeticOp.Divide, left, ParseUnaryArithmetic());
             }
             else if (Match(SqlTokenKind.Percent))
             {
+                CountOperator();
                 left = new SqlArithmeticNode(SqlArithmeticOp.Modulo, left, ParseUnaryArithmetic());
             }
             else
@@ -219,11 +250,11 @@ internal sealed class SqlParser
     {
         if (Match(SqlTokenKind.Minus))
         {
-            return new SqlNegateNode(ParseUnaryArithmetic());
+            return new SqlNegateNode(Nested(ParseUnaryArithmetic));
         }
         if (Match(SqlTokenKind.Plus))
         {
-            return new SqlUnaryPlusNode(ParseUnaryArithmetic());
+            return new SqlUnaryPlusNode(Nested(ParseUnaryArithmetic));
         }
         return ParsePrimary();
     }
@@ -235,7 +266,7 @@ internal sealed class SqlParser
         {
             case SqlTokenKind.LeftParen:
                 _index++;
-                var inner = ParseOr();
+                var inner = Nested(ParseOr);
                 Expect(SqlTokenKind.RightParen, "Expected ')'.");
                 return inner;
 
@@ -317,7 +348,7 @@ internal sealed class SqlParser
                     return new SqlPropertyRefNode(source, name);
                 }
 
-                var nameExpression = ParseAdditive();
+                var nameExpression = Nested(ParseAdditive);
                 Expect(SqlTokenKind.RightParen, $"Expected ')' to close {nameToken.Text}(...).");
                 if (nameExpression is SqlLiteralNode literal)
                 {

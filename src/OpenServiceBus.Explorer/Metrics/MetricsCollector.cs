@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenServiceBus.Management.Client;
 
 namespace OpenServiceBus.Explorer.Metrics;
 
@@ -22,7 +23,7 @@ public sealed class MetricsCollector : BackgroundService
 
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<MetricsCollector> _logger;
-    private readonly ConcurrentDictionary<string, byte> _managementUrls = new();
+    private readonly ConcurrentDictionary<string, string?> _managementUrls = new();
     private readonly ConcurrentDictionary<string, List<Sample>> _series = new(StringComparer.OrdinalIgnoreCase);
 
     public MetricsCollector(IHttpClientFactory httpFactory, ILogger<MetricsCollector> logger)
@@ -34,10 +35,10 @@ public sealed class MetricsCollector : BackgroundService
     /// <summary>One snapshot: current depth (<c>Active</c>) plus cumulative lifetime counters.</summary>
     public readonly record struct Sample(long T, long Active, long Enqueued, long Completed);
 
-    /// <summary>Learn a management URL to poll. Idempotent.</summary>
-    public void RegisterManagementUrl(string? url)
+    /// <summary>Learn a management URL to poll and the connection string whose key signs the requests.</summary>
+    public void RegisterManagementUrl(string? url, string? connectionString)
     {
-        if (!string.IsNullOrWhiteSpace(url)) _managementUrls.TryAdd(url.TrimEnd('/'), 0);
+        if (!string.IsNullOrWhiteSpace(url)) _managementUrls[url.TrimEnd('/')] = connectionString;
     }
 
     /// <summary>Samples for an entity address at or after <paramref name="sinceUnix"/>.</summary>
@@ -60,12 +61,14 @@ public sealed class MetricsCollector : BackgroundService
     private async Task SampleAllAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        foreach (var baseUrl in _managementUrls.Keys)
+        foreach (var (baseUrl, connectionString) in _managementUrls)
         {
             try
             {
                 var http = _httpFactory.CreateClient();
                 http.Timeout = TimeSpan.FromSeconds(5);
+                http.DefaultRequestHeaders.Authorization =
+                    ManagementSasToken.Create(connectionString, baseUrl, DateTimeOffset.UtcNow);
                 // /queues/ returns EVERY backing queue - main queues, subscription queues,
                 // and all their /$DeadLetterQueue siblings - each with its active count.
                 var rows = await http.GetFromJsonAsync<List<QueueRow>>(baseUrl + "/queues/", ct).ConfigureAwait(false);

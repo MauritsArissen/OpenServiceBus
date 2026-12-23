@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace OpenServiceBus.Core.Filters.Sql;
 
@@ -65,41 +64,6 @@ internal static class SqlEvaluator
         bool b => !b,
         _ => throw new InvalidOperationException("NOT applied to non-boolean value."),
     };
-
-    /// <summary>
-    /// Translate a SQL LIKE pattern (with optional <c>ESCAPE</c> character) to a regex.
-    /// An escape character makes the FOLLOWING character literal - the standard way to
-    /// match a literal <c>%</c> or <c>_</c>. A pattern that ends on a dangling escape is
-    /// rejected, mirroring rule-creation validation in Azure.
-    /// </summary>
-    public static Regex BuildLikeRegex(string pattern, char? escapeChar)
-    {
-        var sb = new System.Text.StringBuilder("^");
-        for (var i = 0; i < pattern.Length; i++)
-        {
-            var c = pattern[i];
-            if (escapeChar is { } esc && c == esc)
-            {
-                if (i + 1 >= pattern.Length)
-                {
-                    throw new FormatException($"LIKE pattern \"{pattern}\" ends with the escape character '{esc}'.");
-                }
-                i++;
-                sb.Append(Regex.Escape(pattern[i].ToString(CultureInfo.InvariantCulture)));
-                continue;
-            }
-            switch (c)
-            {
-                case '%': sb.Append(".*"); break;
-                case '_': sb.Append('.'); break;
-                default:
-                    sb.Append(Regex.Escape(c.ToString(CultureInfo.InvariantCulture)));
-                    break;
-            }
-        }
-        sb.Append('$');
-        return new Regex(sb.ToString(), RegexOptions.Singleline);
-    }
 
     public static object? MatchIn(object? value, IReadOnlyList<object?> candidates)
     {

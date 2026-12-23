@@ -6,7 +6,7 @@
 //   -> purge (JSON management API) -> transfer dlq -> sql filter -> dlq resend
 //   -> queue dedup -> topic dedup -> batch dedup -> abandon props -> lock lost
 //   -> topic schedule -> correlation filter -> system props -> batch receive -> hierarchical names
-//   -> topic runtime props -> many links -> idle receiver
+//   -> topic runtime props -> many links -> idle receiver -> long session handler -> like wildcards
 //   (-> cross-entity txn runs in the dotnet and java smokes; @azure/service-bus does not
 //    expose AMQP transactions, so there is nothing to exercise)
 // against the entities in ../config.json. Override the broker via SMOKE_CONNECTION.
@@ -189,11 +189,16 @@ const run = async () => {
   await purgeSender.sendMessages({ body: "one", messageId: `purge-1-${stamp}` });
   await purgeSender.sendMessages({ body: "two", messageId: `purge-2-${stamp}` });
   await purgeSender.close();
+  const crossSiteResp = await fetch(`${mgmtBase}/queues/${purgeQueue}/messages`, {
+    method: "DELETE",
+    headers: { Origin: "https://other-site.example" },
+  });
   const purgeResp = await fetch(`${mgmtBase}/queues/${purgeQueue}/messages`, { method: "DELETE" });
   const purgeJson = purgeResp.ok ? await purgeResp.json() : {};
   const purgeReceiver = client.createReceiver(purgeQueue);
   const afterPurge = await purgeReceiver.receiveMessages(1, { maxWaitTimeInMs: 2_000 });
   await purgeReceiver.close();
+  check("admin purge cross-site", crossSiteResp.status === 403, crossSiteResp.status === 403 ? "" : `status ${crossSiteResp.status}`);
   check("admin purge", purgeResp.ok && purgeJson.purged === 2 && afterPurge.length === 0,
     purgeResp.ok ? "" : `status ${purgeResp.status}`);
   await fetch(`${httpBase}/${purgeQueue}?api-version=2021-05`, { method: "DELETE" });
@@ -726,6 +731,28 @@ const run = async () => {
   check("long session handler", lsOk,
     lsOk ? "" : lsLeft.length > 0 ? "message still there" : `locked until ${lsMsg.lockedUntilUtc}`);
   await fetch(`${httpBase}/${lsQueue}?api-version=2021-05`, { method: "DELETE" });
+
+  // 35. like wildcards
+  const lwTopic = `smoke-like-${stamp}`;
+  await atomPut(lwTopic,
+    '<TopicDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect"/>');
+  await atomPut(`${lwTopic}/subscriptions/like`,
+    '<SubscriptionDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect"/>');
+  await fetch(`${httpBase}/${lwTopic}/subscriptions/like/rules/$Default?api-version=2021-05`, { method: "DELETE" });
+  await atomPut(`${lwTopic}/subscriptions/like/rules/wild`,
+    '<RuleDescription xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">' +
+    `<Filter i:type="SqlFilter"><SqlExpression>code LIKE '%a%a%a%a%a%a%a%a%a%a%b'</SqlExpression></Filter></RuleDescription>`);
+  const lwSender = client.createSender(lwTopic);
+  await lwSender.sendMessages({ body: "miss", messageId: `lw-miss-${stamp}`, applicationProperties: { code: "a".repeat(200) } });
+  await lwSender.sendMessages({ body: "match", messageId: `lw-match-${stamp}`, applicationProperties: { code: "a".repeat(200) + "b" } });
+  await lwSender.close();
+  const lwReceiver = client.createReceiver(lwTopic, "like");
+  const lwMsgs = await lwReceiver.receiveMessages(1, { maxWaitTimeInMs: 10_000 });
+  for (const m of lwMsgs) await lwReceiver.completeMessage(m);
+  await lwReceiver.close();
+  const lwOk = lwMsgs.length === 1 && lwMsgs[0].messageId === `lw-match-${stamp}`;
+  check("like wildcards", lwOk, lwOk ? "" : lwMsgs.length === 0 ? "no message" : lwMsgs[0].messageId);
+  await fetch(`${httpBase}/${lwTopic}?api-version=2021-05`, { method: "DELETE" });
 };
 
 const timeout = new Promise((_, rej) =>

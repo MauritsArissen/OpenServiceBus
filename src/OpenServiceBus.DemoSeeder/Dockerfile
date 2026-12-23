@@ -8,6 +8,7 @@ COPY src/OpenServiceBus.DemoSeeder/OpenServiceBus.DemoSeeder.csproj src/OpenServ
 RUN dotnet restore src/OpenServiceBus.DemoSeeder/OpenServiceBus.DemoSeeder.csproj
 
 COPY src/OpenServiceBus.DemoSeeder/ src/OpenServiceBus.DemoSeeder/
+COPY src/OpenServiceBus.Explorer/Sessions/ManagementSasToken.cs src/OpenServiceBus.Explorer/Sessions/
 RUN dotnet publish src/OpenServiceBus.DemoSeeder/OpenServiceBus.DemoSeeder.csproj \
     --configuration Release --no-restore --output /app
 
