@@ -1131,7 +1131,13 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
         finally { _gate.Release(); }
     }
 
-    public async Task<bool> TryAbandonAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default)
+    public Task<bool> TryAbandonAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default)
+        => ReturnLockedAsync(queueName, lockToken, countDelivery: true, cancellationToken);
+
+    public Task<bool> TryReleaseAsync(string queueName, Guid lockToken, CancellationToken cancellationToken = default)
+        => ReturnLockedAsync(queueName, lockToken, countDelivery: false, cancellationToken);
+
+    private async Task<bool> ReturnLockedAsync(string queueName, Guid lockToken, bool countDelivery, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -1149,7 +1155,7 @@ public sealed class SqliteMessageStore : IMessageStore, IAsyncDisposable
                 }
                 else
                 {
-                    IncrementDeliveryCount(tx, entry.QueueName, entry.SequenceNumber);
+                    if (countDelivery) IncrementDeliveryCount(tx, entry.QueueName, entry.SequenceNumber);
                     notify = true;
                 }
                 return true;
