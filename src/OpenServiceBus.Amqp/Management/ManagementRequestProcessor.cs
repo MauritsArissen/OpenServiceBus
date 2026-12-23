@@ -480,7 +480,9 @@ public sealed class ManagementRequestProcessor : IRequestNodeHandler
             amqp.MessageAnnotations.Map[SequenceNumberSymbol] = locked.Message.SequenceNumber;
             amqp.MessageAnnotations.Map[EnqueuedSequenceNumberSymbol] = locked.Message.EnqueuedSequenceNumber;
             amqp.MessageAnnotations.Map[EnqueuedTimeUtcSymbol] = locked.Message.EnqueuedAt.UtcDateTime;
-            amqp.MessageAnnotations.Map[new Symbol("x-opt-locked-until")] = LockDeadlines.ToWire(locked.LockedUntil);
+            amqp.MessageAnnotations.Map[new Symbol("x-opt-locked-until")] = locked.Message.SessionId is null
+                ? LockDeadlines.ToWire(locked.LockedUntil)
+                : LockDeadlines.SessionMessageWire;
             amqp.MessageAnnotations.Map[MessageStateSymbol] = MessageStateDeferred;
             // Real Service Bus also embeds the lock token in the returned message's delivery
             // annotations; the Python SDK reads it from there (it ignores the map entry) and
@@ -537,6 +539,8 @@ public sealed class ManagementRequestProcessor : IRequestNodeHandler
         var propertiesToModify = PropertiesToModifyCodec.FromMap(
             body.TryGetValue(PropertiesToModifyBodyKey, out var p) ? p : null);
 
+        var requestingLink = request.ApplicationProperties?[AssociatedLinkNameKey] as string;
+
         foreach (var token in lockTokens)
         {
             bool settled;
@@ -564,6 +568,13 @@ public sealed class ManagementRequestProcessor : IRequestNodeHandler
             // Real Service Bus fails the whole batch on the first bad token too.
             if (!settled)
             {
+                if (body.TryGetValue(SessionIdBodyKey, out var sid) && sid is string { Length: > 0 } sessionId
+                    && !_store.IsSessionLockHeldAsync(_entityName, sessionId, requestingLink).GetAwaiter().GetResult())
+                {
+                    return BuildResponse(request, 410,
+                        $"Gone: session lock for '{sessionId}' is unknown, expired, or held by a different link",
+                        Routing.ServiceBusErrors.SessionLockLost);
+                }
                 return BuildResponse(request, 410,
                     $"Gone: lock token {token} is unknown, expired, or the message was removed",
                     Routing.ServiceBusErrors.MessageLockLost);

@@ -104,6 +104,22 @@ session via `AcceptSessionAsync`. The broker emits `com.microsoft:session-cannot
 or `com.microsoft:no-sessions-available` errors on contention - the SDK surfaces these as
 `ServiceBusException` with the expected reason.
 
+### Messages received in a session
+
+A message received under a session lock has no lock of its own, like on Azure:
+
+- It stays settleable for as long as the session lock is held. Renewing the session lock
+  covers every message the receiver still holds, including deferred messages it retrieved
+  by sequence number, so a handler may work on one message for longer than `LockDuration`.
+- Once the session lock is lost, settling fails with `SessionLockLost`. The message goes
+  back to the session with its delivery count up by one. `MessageLockLost` only remains for
+  a message that was already settled or removed while the session is still held.
+- `LockedUntil` on the message is the maximum date (year 9999). The real deadline is
+  `SessionLockedUntil` on the receiver.
+
+Closing the receiver releases the session right away, but messages it left unsettled stay
+locked until the last session lock deadline, see [Architecture](Architecture.md).
+
 ## Per-session state
 
 ```csharp

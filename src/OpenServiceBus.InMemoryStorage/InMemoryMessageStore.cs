@@ -720,13 +720,29 @@ public sealed class InMemoryMessageStore : IMessageStore
         }
 
         var lockToken = Guid.NewGuid();
-        var lockedUntil = _timeProvider.GetUtcNow() + lockDuration;
-        state.Locks[lockToken] = new LockEntry
+        DateTimeOffset lockedUntil;
+        if (stored.SessionId is { } sessionId && state.Sessions.TryGetValue(sessionId, out var session))
+        {
+            lock (session)
+            {
+                var held = IsSessionLockHeldBy(session, associatedLinkName);
+                lockedUntil = held ? session.Lock!.LockedUntil : _timeProvider.GetUtcNow() + lockDuration;
+                AddLock(held ? session.Lock!.LinkName : associatedLinkName, held ? sessionId : null);
+            }
+        }
+        else
+        {
+            lockedUntil = _timeProvider.GetUtcNow() + lockDuration;
+            AddLock(associatedLinkName, null);
+        }
+
+        void AddLock(string? link, string? lockSessionId) => state.Locks[lockToken] = new LockEntry
         {
             SequenceNumber = sequenceNumber,
             LockedUntil = lockedUntil,
-            AssociatedLink = associatedLinkName,
+            AssociatedLink = link,
             WasDeferred = true,
+            SessionId = lockSessionId,
         };
 
         return Task.FromResult<LockedMessage?>(new LockedMessage
@@ -833,47 +849,44 @@ public sealed class InMemoryMessageStore : IMessageStore
         // been handed to another receiver, return null (without cancellation) so the caller's
         // pump stops instead of interleaving with the new owner - this is the signal the AMQP
         // session receiver treats as "session lock lost".
-        if (!IsSessionLockHeldBy(session, linkName))
+        while (IsSessionLockHeldBy(session, linkName))
         {
-            return null;
-        }
+            try
+            {
+                if (!await session.Available.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false)) return null;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
 
-        long seq;
-        try
-        {
-            seq = await session.Available.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        catch (ChannelClosedException)
-        {
-            return null;
-        }
+            lock (session)
+            {
+                if (!IsSessionLockHeldBy(session, linkName)) return null;
+                if (!session.Available.Reader.TryRead(out var seq)
+                    || !state.Messages.TryGetValue(seq, out var stored))
+                {
+                    continue;
+                }
 
-        if (!state.Messages.TryGetValue(seq, out var stored))
-        {
-            // Out-of-band removal - recurse.
-            return await TryDequeueFromSessionAsync(queueName, sessionId, messageLockDuration, linkName, cancellationToken).ConfigureAwait(false);
+                var lockToken = Guid.NewGuid();
+                var lockedUntil = session.Lock!.LockedUntil;
+                state.Locks[lockToken] = new LockEntry
+                {
+                    SequenceNumber = seq,
+                    LockedUntil = lockedUntil,
+                    AssociatedLink = session.Lock.LinkName,
+                    SessionId = sessionId,
+                };
+                return new LockedMessage
+                {
+                    Message = stored,
+                    LockToken = lockToken,
+                    LockedUntil = lockedUntil,
+                };
+            }
         }
-
-        var lockToken = Guid.NewGuid();
-        var lockedUntil = _timeProvider.GetUtcNow() + messageLockDuration;
-        state.Locks[lockToken] = new LockEntry
-        {
-            SequenceNumber = seq,
-            LockedUntil = lockedUntil,
-            AssociatedLink = linkName,
-            SessionId = sessionId,
-        };
-
-        return new LockedMessage
-        {
-            Message = stored,
-            LockToken = lockToken,
-            LockedUntil = lockedUntil,
-        };
+        return null;
     }
 
     public Task<DateTimeOffset?> TryRenewSessionLockAsync(
@@ -900,7 +913,20 @@ public sealed class InMemoryMessageStore : IMessageStore
             {
                 return Task.FromResult<DateTimeOffset?>(null);
             }
-            session.Lock.LockedUntil = LockDeadlines.Advance(session.Lock.LockedUntil, _timeProvider.GetUtcNow() + lockDuration);
+            var now = _timeProvider.GetUtcNow();
+            session.Lock.LockedUntil = LockDeadlines.Advance(session.Lock.LockedUntil, now + lockDuration);
+            lock (state.Sync)
+            {
+                foreach (var (_, entry) in state.Locks)
+                {
+                    if (string.Equals(entry.SessionId, sessionId, StringComparison.Ordinal)
+                        && string.Equals(entry.AssociatedLink, session.Lock.LinkName, StringComparison.Ordinal)
+                        && entry.LockedUntil > now)
+                    {
+                        entry.LockedUntil = session.Lock.LockedUntil;
+                    }
+                }
+            }
             return Task.FromResult<DateTimeOffset?>(session.Lock.LockedUntil);
         }
     }

@@ -717,6 +717,26 @@ def run() -> None:
             "dead-lettered" if ir_dead else "no redelivery" if not ir_again else "delivery count"))
         http("DELETE", f"{base}/{ir_queue}?api-version=2021-05")
 
+        # 34. long session handler
+        ls_queue = f"smoke-long-session-{stamp}"
+        http("PUT", f"{base}/{ls_queue}?api-version=2021-05", atom_entry(
+            '<QueueDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">'
+            "<LockDuration>PT5S</LockDuration><RequiresSession>true</RequiresSession></QueueDescription>"))
+        with client.get_queue_sender(ls_queue) as ls_sender:
+            ls_sender.send_messages(ServiceBusMessage("slow work", message_id=f"ls-{stamp}", session_id="ls"))
+        with client.get_queue_receiver(ls_queue, session_id="ls") as ls_session:
+            ls_msg = ls_session.receive_messages(max_message_count=1, max_wait_time=10)[0]
+            for _ in range(2):
+                time.sleep(3)
+                ls_session.session.renew_lock()
+            ls_until = ls_msg.raw_amqp_message.annotations[b"x-opt-locked-until"]
+            ls_session.complete_message(ls_msg)
+            ls_left = ls_session.peek_messages(max_message_count=10)
+        ls_ok = ls_msg.message_id == f"ls-{stamp}" and ls_until == 253402300799999 and not ls_left
+        check("long session handler", ls_ok, "" if ls_ok else (
+            "message still there" if ls_left else f"locked until {ls_until}"))
+        http("DELETE", f"{base}/{ls_queue}?api-version=2021-05")
+
 
 try:
     run()

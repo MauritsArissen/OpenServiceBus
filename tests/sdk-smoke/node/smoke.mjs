@@ -704,6 +704,28 @@ const run = async () => {
   check("idle receiver", irOk,
     irOk ? "" : irDead.length > 0 ? "dead-lettered" : irAgain.length === 0 ? "no redelivery" : "delivery count");
   await fetch(`${httpBase}/${irQueue}?api-version=2021-05`, { method: "DELETE" });
+
+  // 34. long session handler
+  const lsQueue = `smoke-long-session-${stamp}`;
+  await atomPut(lsQueue,
+    '<QueueDescription xmlns="http://schemas.microsoft.com/netservices/2010/10/servicebus/connect">' +
+    "<LockDuration>PT5S</LockDuration><RequiresSession>true</RequiresSession></QueueDescription>");
+  const lsSender = client.createSender(lsQueue);
+  await lsSender.sendMessages({ body: "slow work", messageId: `ls-${stamp}`, sessionId: "ls" });
+  await lsSender.close();
+  const lsSession = await client.acceptSession(lsQueue, "ls", { maxAutoLockRenewalDurationInMs: 0 });
+  const [lsMsg] = await lsSession.receiveMessages(1, { maxWaitTimeInMs: 10_000 });
+  for (let i = 0; i < 2; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await lsSession.renewSessionLock();
+  }
+  await lsSession.completeMessage(lsMsg);
+  const lsLeft = await lsSession.peekMessages(10);
+  await lsSession.close();
+  const lsOk = lsMsg.messageId === `ls-${stamp}` && lsMsg.lockedUntilUtc?.getUTCFullYear() === 9999 && lsLeft.length === 0;
+  check("long session handler", lsOk,
+    lsOk ? "" : lsLeft.length > 0 ? "message still there" : `locked until ${lsMsg.lockedUntilUtc}`);
+  await fetch(`${httpBase}/${lsQueue}?api-version=2021-05`, { method: "DELETE" });
 };
 
 const timeout = new Promise((_, rej) =>

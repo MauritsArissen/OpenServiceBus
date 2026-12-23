@@ -274,9 +274,9 @@ public sealed class SessionReceiverSource : IMessageSource
         }
     }
 
-    // The message lock and the session lock fail independently: settling after only the
-    // message lock expired is MessageLockLost (the session is still ours), while settling
-    // after the session lock was lost/taken over is SessionLockLost - matching Azure.
+    // Session messages live and die with the session lock, so a refused settle normally means
+    // SessionLockLost. While the session is still held, the only way to get here is a token
+    // that was already settled or whose message was removed - that one is MessageLockLost.
     private DeliveryState LockLostFailureOutcome() =>
         _store.IsSessionLockHeldAsync(_entityName, SessionId, LinkName).GetAwaiter().GetResult()
             ? LockLostOutcome.Message(_entityName)
@@ -430,7 +430,7 @@ public sealed class SessionReceiverSource : IMessageSource
         amqp.MessageAnnotations.Map[SequenceNumberSymbol] = locked.Message.SequenceNumber;
         amqp.MessageAnnotations.Map[EnqueuedSequenceNumberSymbol] = locked.Message.EnqueuedSequenceNumber;
         amqp.MessageAnnotations.Map[EnqueuedTimeUtcSymbol] = locked.Message.EnqueuedAt.UtcDateTime;
-        amqp.MessageAnnotations.Map[LockedUntilSymbol] = LockDeadlines.ToWire(locked.LockedUntil);
+        amqp.MessageAnnotations.Map[LockedUntilSymbol] = LockDeadlines.SessionMessageWire;
         amqp.MessageAnnotations.Map[MessageStateSymbol] = MessageStateActive;
     }
 
