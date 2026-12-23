@@ -20,7 +20,7 @@ relative schedule delay, application properties, copy count and send strategy - 
 name and a target scope (one specific entity, or any).
 
 - **Save** from the Send tab ("Save as canned") or create from scratch on the
-  management page (sidebar entry, or the Send tab's Manage button).
+  management page (Canned messages in the top bar, or the Send tab's Manage button).
 - **Pick** from the Send tab's picker, which only offers messages scoped to the
   selected entity plus the "any entity" ones; loading pre-fills the whole form.
 - **Manage** on the master-detail page: library rows on the left, an inline editor on
@@ -55,7 +55,7 @@ browser, referenced in payloads as `{{key}}`.
 - Define **Card of Alice** (`cardnumber = 123400000`, `cardholder = alice`) and
   **Card of Bob**; a canned message writes
   `{ "cardnr": {{cardnumber}}, "cardholder": "{{cardholder}}" }` - switch the active
-  environment in the topbar's globe pill and the same send produces different data.
+  environment in the top bar's environment menu and the same send produces different data.
 - **Namespace split**: plain `{{key}}` is the environment namespace; `{{$...}}` is
   reserved for built-ins - they never collide (Postman's own convention). Environment
   resolution runs FIRST, so an environment value may itself contain `{{$guid}}` and

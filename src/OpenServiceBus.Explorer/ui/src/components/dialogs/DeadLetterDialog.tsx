@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TextField } from "@/components/common/fields";
 import { explorerApi } from "@/lib/api";
 import { useStore } from "@/store";
-import { TextField } from "./FormControls";
+import { FormDialog } from "./FormDialog";
 
 export function DeadLetterDialog({ target, lockTokens }: { target: string; lockTokens: string[] }) {
   const store = useStore();
@@ -38,25 +37,16 @@ export function DeadLetterDialog({ target, lockTokens }: { target: string; lockT
   };
 
   return (
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>{many ? `Dead-letter ${lockTokens.length} messages` : "Dead-letter message"}</DialogTitle>
-        <DialogDescription>
-          {many
-            ? "Move the selected messages to the entity's dead-letter queue with an optional shared reason."
-            : "Move this message to the entity's dead-letter queue with an optional reason."}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="space-y-3">
-        <TextField label="Reason" value={reason} onChange={setReason} placeholder="e.g. invalid-payload" />
-        <TextField label="Description" value={description} onChange={setDescription} placeholder="optional detail" />
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={() => store.setDialog(null)}>Cancel</Button>
-        <Button variant="destructive" onClick={() => void submit()} disabled={busy}>
-          {many ? `Dead-letter ${lockTokens.length}` : "Dead-letter"}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
+    <FormDialog
+      title={many ? `Dead-letter ${lockTokens.length} messages` : "Dead-letter message"}
+      description={many ? "The reason applies to every selected message." : "Moves the message to the entity's dead-letter queue."}
+      submitLabel="Dead-letter"
+      destructive
+      busy={busy}
+      onSubmit={() => void submit()}
+    >
+      <TextField label="Reason (optional)" value={reason} onChange={setReason} placeholder="InvalidPayload" autoFocus />
+      <TextField label="Description (optional)" value={description} onChange={setDescription} />
+    </FormDialog>
   );
 }

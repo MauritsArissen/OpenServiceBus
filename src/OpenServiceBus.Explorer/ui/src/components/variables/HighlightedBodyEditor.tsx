@@ -1,31 +1,30 @@
 import { useRef } from "react";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { tokenizeVariables } from "@/lib/variables";
 import { cn } from "@/lib/utils";
+import { tokenizeVariables, type VariableToken } from "@/lib/variables";
 
-/** Body editor that paints {{$...}} and {{env}} tokens in place and explains them ON
- *  HOVER, directly in the text: the colored layer sits above a transparent-text
- *  textarea, inert except for the token spans, which carry tooltips. Clicking a token
- *  drops the caret at its end (double-click selects it), so editing stays seamless. */
+const TEXT = "block h-full w-full px-2.5 py-2 font-mono text-base leading-5 break-words whitespace-pre-wrap [scrollbar-gutter:stable] md:text-xs md:leading-5";
+
+const tokenClass = (t: VariableToken) => {
+  if (!t.valid) return "text-warning underline decoration-wavy underline-offset-2";
+  return t.kind === "env" ? "text-primary bg-primary/10" : "text-success bg-success/10";
+};
+
 export function HighlightedBodyEditor({
-  value, onChange, rows = 7, placeholder, env = null,
+  value, onChange, placeholder, env = null, className,
 }: {
   value: string;
   onChange: (v: string) => void;
-  rows?: number;
   placeholder?: string;
-  /** Active environment's enabled values; null = no active environment. */
   env?: Record<string, string> | null;
+  className?: string;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   const focusAt = (start: number, end: number) => {
-    const el = textarea.current;
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(start, end);
+    textarea.current?.focus();
+    textarea.current?.setSelectionRange(start, end);
   };
 
   const parts: React.ReactNode[] = [];
@@ -36,14 +35,7 @@ export function HighlightedBodyEditor({
       <Tooltip key={token.start}>
         <TooltipTrigger asChild>
           <span
-            className={cn(
-              "pointer-events-auto cursor-text rounded-sm font-semibold",
-              token.valid
-                ? token.kind === "env"
-                  ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
-                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                : "bg-amber-500/15 text-amber-600 underline decoration-wavy decoration-amber-500/70 dark:text-amber-400",
-            )}
+            className={cn("pointer-events-auto cursor-text rounded-sm font-medium", tokenClass(token))}
             onMouseDown={(e) => {
               e.preventDefault();
               focusAt(token.end, token.end);
@@ -56,40 +48,42 @@ export function HighlightedBodyEditor({
             {token.raw}
           </span>
         </TooltipTrigger>
-        <TooltipContent className="max-w-72">
+        <TooltipContent className="block">
           {token.kind === "env" && token.valid ? (
             <>
-              <p className="text-xs opacity-70">active environment value</p>
-              <p className="break-all font-mono font-medium">{token.description}</p>
+              <span className="block opacity-75">Active environment value</span>
+              <span className="block font-mono break-all">{token.description}</span>
             </>
           ) : (
-            <p className={cn("font-medium", !token.valid && "text-amber-100")}>{token.description}</p>
+            token.description
           )}
         </TooltipContent>
       </Tooltip>,
     );
     cursor = token.end;
   }
-  if (cursor < value.length) parts.push(value.slice(cursor));
+  parts.push(value.slice(cursor));
 
   return (
-    <div className="relative">
-      <Textarea
+    <div
+      className={cn(
+        "relative h-56 rounded-lg border border-input focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/20",
+        className,
+      )}
+    >
+      <textarea
         ref={textarea}
-        rows={rows}
         value={value}
         placeholder={placeholder}
+        aria-label="Message body"
+        spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
         onScroll={(e) => {
           if (overlay.current) overlay.current.scrollTop = e.currentTarget.scrollTop;
         }}
-        className="font-mono text-xs text-transparent caret-foreground selection:bg-primary/25 placeholder:text-muted-foreground"
+        className={cn(TEXT, "absolute inset-0 resize-none overflow-y-auto bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
       />
-      <div
-        ref={overlay}
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words rounded-md border border-transparent px-3 py-2 font-mono text-xs"
-      >
+      <div ref={overlay} aria-hidden className={cn(TEXT, "pointer-events-none absolute inset-0 overflow-hidden")}>
         {parts}
         {"\n"}
       </div>

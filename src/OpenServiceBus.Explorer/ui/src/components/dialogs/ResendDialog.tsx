@@ -1,12 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectField, SwitchField } from "@/components/common/fields";
 import { explorerApi } from "@/lib/api";
 import { useStore } from "@/store";
-import { SwitchField } from "./FormControls";
+import { FormDialog } from "./FormDialog";
 
 const deriveDestination = (dlqAddress: string): string | null => {
   const stripped = dlqAddress.endsWith("/$Transfer/$DeadLetterQueue")
@@ -53,42 +50,31 @@ export function ResendDialog({ target, sequenceNumbers }: { target: string; sequ
   };
 
   return (
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>{many ? `Resend ${sequenceNumbers.length} messages` : "Resend message"}</DialogTitle>
-        <DialogDescription>
-          Sends a brand-new copy with the same body and properties but fresh broker metadata.
-          The original{many ? "s stay" : " stays"} in the dead-letter queue.
-        </DialogDescription>
-      </DialogHeader>
-      <div className="space-y-3">
-        <div className="space-y-1">
-          <Label>Destination</Label>
-          <Select value={destination} onValueChange={setDestination}>
-            <SelectTrigger className="w-full font-mono text-xs"><SelectValue placeholder="Pick an entity" /></SelectTrigger>
-            <SelectContent>
-              {options.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono text-xs">
-                  {name}{name === derived ? "  (source)" : ""}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <SwitchField label="Keep original MessageId" checked={keepMessageId} onChange={setKeepMessageId} />
-        {keepMessageId && (
-          <p className="text-xs text-muted-foreground">
-            On duplicate-detection entities the broker silently drops a kept MessageId that is
-            still inside the dedup window - the resend reports success but nothing arrives.
-          </p>
-        )}
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={() => store.setDialog(null)}>Cancel</Button>
-        <Button onClick={() => void submit()} disabled={busy || destination === ""}>
-          {many ? `Resend ${sequenceNumbers.length}` : "Resend"}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
+    <FormDialog
+      title={many ? `Resend ${sequenceNumbers.length} messages` : "Resend message"}
+      description={`Sends a new copy with the same body and properties. The original${many ? "s stay" : " stays"} in the dead-letter queue.`}
+      submitLabel="Resend"
+      busy={busy}
+      disabled={destination === ""}
+      onSubmit={() => void submit()}
+    >
+      <SelectField
+        label="Destination"
+        value={destination}
+        onChange={setDestination}
+        placeholder="Select an entity"
+        options={options.map((name) => ({ value: name, label: name === derived ? `${name} (source)` : name }))}
+      />
+      <SwitchField
+        label="Keep the original MessageId"
+        hint={
+          keepMessageId
+            ? "On entities with duplicate detection the broker drops a MessageId it has seen recently. The resend then reports success, but nothing arrives."
+            : undefined
+        }
+        checked={keepMessageId}
+        onChange={setKeepMessageId}
+      />
+    </FormDialog>
   );
 }

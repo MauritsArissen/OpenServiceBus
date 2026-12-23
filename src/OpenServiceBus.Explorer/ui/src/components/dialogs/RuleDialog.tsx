@@ -1,13 +1,12 @@
 import { memo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LabeledField, SelectField, TextField } from "@/components/common/fields";
+import { PropertyRows } from "@/components/messages/PropertyRows";
 import { Textarea } from "@/components/ui/textarea";
 import { explorerApi, type RuleInfo } from "@/lib/api";
+import { collectProperties, type PropRow } from "@/lib/draft";
 import { useStore } from "@/store";
-import { TextField } from "./FormControls";
+import { FormDialog } from "./FormDialog";
 
 export function RuleDialog({ topic, sub, edit }: { topic: string; sub: string; edit?: RuleInfo }) {
   const store = useStore();
@@ -22,6 +21,11 @@ export function RuleDialog({ topic, sub, edit }: { topic: string; sub: string; e
   const [rcSessionId, setRcSessionId] = useState(edit?.sessionId ?? "");
   const [rcContentType, setRcContentType] = useState(edit?.contentType ?? "");
   const [rcReplyTo, setRcReplyTo] = useState(edit?.replyTo ?? "");
+  const [rcTo, setRcTo] = useState(edit?.to ?? "");
+  const [rcReplyToSessionId, setRcReplyToSessionId] = useState(edit?.replyToSessionId ?? "");
+  const [rcProperties, setRcProperties] = useState<PropRow[]>(
+    Object.entries(edit?.properties ?? {}).map(([key, value]) => ({ key, value })),
+  );
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -40,10 +44,13 @@ export function RuleDialog({ topic, sub, edit }: { topic: string; sub: string; e
         put("sessionId", rcSessionId);
         put("contentType", rcContentType);
         put("replyTo", rcReplyTo);
+        put("to", rcTo);
+        put("replyToSessionId", rcReplyToSessionId);
+        rule.properties = collectProperties(rcProperties) ?? undefined;
       }
       await explorerApi.putRule(store.conn, topic, sub, name.trim(), rule);
       toast.success(`${editing ? "Updated" : "Added"} rule '${name.trim()}'`);
-      store.setDialog(null); // RulesTab reloads on dialog change
+      store.setDialog(null);
     } catch (e) {
       toast.error("Save failed: " + (e as Error).message);
     } finally {
@@ -52,93 +59,85 @@ export function RuleDialog({ topic, sub, edit }: { topic: string; sub: string; e
   };
 
   return (
-    <DialogContent className="max-w-2xl">
-      <DialogHeader>
-        <DialogTitle>{editing ? "Edit rule" : "Add rule"}</DialogTitle>
-        <DialogDescription>A message matches the subscription if any rule's filter returns true.</DialogDescription>
-      </DialogHeader>
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <TextField label="Rule name" value={name} onChange={setName} mono disabled={editing} />
-          <div className="space-y-1">
-            <Label>Filter type</Label>
-            <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="sql">SQL</SelectItem>
-                <SelectItem value="correlation">Correlation</SelectItem>
-                <SelectItem value="true">True (catch-all)</SelectItem>
-                <SelectItem value="false">False (drop all)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+    <FormDialog
+      title={editing ? `Edit rule '${edit.name}'` : "Add rule"}
+      description={`On subscription ${topic}/${sub}. A message is delivered when any rule matches.`}
+      submitLabel="Save rule"
+      busy={busy}
+      onSubmit={() => void save()}
+      className="sm:max-w-2xl"
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Name" value={name} onChange={setName} disabled={editing} autoFocus={!editing} />
+        <SelectField
+          label="Filter type"
+          value={filterType}
+          onChange={setFilterType}
+          options={[
+            { value: "sql", label: "SQL" },
+            { value: "correlation", label: "Correlation" },
+            { value: "true", label: "True (every message)" },
+            { value: "false", label: "False (no message)" },
+          ]}
+        />
+      </div>
 
-        {filterType === "sql" && (
-          <div className="space-y-1">
-            <Label>SQL expression</Label>
+      {filterType === "sql" && (
+        <LabeledField label="SQL expression">
+          {(id) => (
             <Textarea
+              id={id}
               rows={4}
               value={sql}
               onChange={(e) => setSql(e.target.value)}
               placeholder="region = 'eu' AND priority >= 5"
-              className="font-mono text-xs"
+              spellCheck={false}
+              className="min-h-24 font-mono md:text-xs"
             />
-            <p className="text-[11px] text-muted-foreground">
-              A message matches when the expression evaluates to true. The full grammar is
-              in the syntax reference below.
-            </p>
-          </div>
-        )}
+          )}
+        </LabeledField>
+      )}
 
-        {filterType === "correlation" && (
+      {filterType === "correlation" && (
+        <div>
           <div className="grid grid-cols-2 gap-3">
-            <TextField label="MessageId" value={rcMessageId} onChange={setRcMessageId} mono />
-            <TextField label="CorrelationId" value={rcCorrelationId} onChange={setRcCorrelationId} mono />
-            <TextField label="Subject" value={rcSubject} onChange={setRcSubject} mono />
-            <TextField label="SessionId" value={rcSessionId} onChange={setRcSessionId} mono />
-            <TextField label="ContentType" value={rcContentType} onChange={setRcContentType} mono />
-            <TextField label="ReplyTo" value={rcReplyTo} onChange={setRcReplyTo} mono />
-            <p className="col-span-2 text-[11px] text-muted-foreground">Empty fields are wildcards.</p>
+            <TextField label="MessageId" value={rcMessageId} onChange={setRcMessageId} />
+            <TextField label="CorrelationId" value={rcCorrelationId} onChange={setRcCorrelationId} />
+            <TextField label="Subject" value={rcSubject} onChange={setRcSubject} />
+            <TextField label="SessionId" value={rcSessionId} onChange={setRcSessionId} />
+            <TextField label="ContentType" value={rcContentType} onChange={setRcContentType} />
+            <TextField label="ReplyTo" value={rcReplyTo} onChange={setRcReplyTo} />
+            <TextField label="To" value={rcTo} onChange={setRcTo} />
+            <TextField label="ReplyToSessionId" value={rcReplyToSessionId} onChange={setRcReplyToSessionId} />
           </div>
-        )}
+          <p className="mt-2 mb-3 text-xs text-muted-foreground">Empty fields match anything.</p>
+          <PropertyRows rows={rcProperties} onChange={setRcProperties} />
+        </div>
+      )}
 
-        {(filterType === "true" || filterType === "false") && (
-          <div className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-            {filterType === "true"
-              ? "A TrueFilter matches every message published to the topic."
-              : "A FalseFilter matches nothing - useful as a placeholder before adding real rules."}
-          </div>
-        )}
-
-        <div className="space-y-1">
-          <Label>Action (SQL, optional)</Label>
+      <LabeledField label="Action (optional)" hint="SET and REMOVE statements applied to this subscription's copy when the rule matches.">
+        {(id) => (
           <Textarea
+            id={id}
             rows={2}
             value={sqlAction}
             onChange={(e) => setSqlAction(e.target.value)}
-            placeholder="SET sys.Label = 'tagged'; SET counter = counter + 1; REMOVE debug"
-            className="font-mono text-xs"
+            placeholder="SET sys.Label = 'tagged'; REMOVE debug"
+            spellCheck={false}
+            className="font-mono md:text-xs"
           />
-          <p className="text-[11px] text-muted-foreground">
-            SET/REMOVE statements applied to this subscription's copy when the rule matches.
-          </p>
-        </div>
+        )}
+      </LabeledField>
 
-        <SyntaxReference />
-      </div>
-      <DialogFooter>
-        <Button variant="outline" onClick={() => store.setDialog(null)}>Cancel</Button>
-        <Button onClick={() => void save()} disabled={busy}>Save rule</Button>
-      </DialogFooter>
-    </DialogContent>
+      <SyntaxReference />
+    </FormDialog>
   );
 }
 
 function Syntax({ code, children }: { code: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,13rem)_1fr] items-baseline gap-x-3 gap-y-0.5">
-      <code className="break-words font-mono text-[11px] text-foreground">{code}</code>
+    <div className="grid sm:grid-cols-[minmax(0,13rem)_1fr] items-baseline gap-x-3 gap-y-0.5">
+      <code className="break-words font-mono text-foreground">{code}</code>
       <span className="text-muted-foreground">{children}</span>
     </div>
   );
@@ -147,20 +146,17 @@ function Syntax({ code, children }: { code: string; children: ReactNode }) {
 function SyntaxGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">{title}</div>
+      <h4 className="font-semibold">{title}</h4>
       {children}
     </div>
   );
 }
 
-/** Everything the broker's SQL grammar supports, mirroring docs/Topics-and-Subscriptions.
-    Memoized: the dialog re-renders on every store update (polling, counts), and this
-    subtree is fully static. */
 const SyntaxReference = memo(function SyntaxReference() {
   return (
-    <details className="rounded-md border bg-muted/30 text-xs [&[open]>summary]:border-b">
+    <details className="rounded-md border text-xs [&[open]>summary]:border-b">
       <summary className="cursor-pointer select-none px-3 py-2 font-medium text-muted-foreground hover:text-foreground">
-        SQL syntax reference - operators, functions &amp; actions
+        SQL syntax reference
       </summary>
       <div className="max-h-64 space-y-3 overflow-y-auto p-3">
         <SyntaxGroup title="Properties">
@@ -205,7 +201,7 @@ const SyntaxReference = memo(function SyntaxReference() {
             ContentType. Clear one with SET sys.X = NULL.
           </Syntax>
         </SyntaxGroup>
-        <p className="text-[10px] text-muted-foreground/70">
+        <p className="text-muted-foreground">
           Invalid expressions are rejected when the rule is saved. Filters that error at
           evaluation time (e.g. arithmetic on text) count as a non-match. Not supported:
           BETWEEN and parameterized filters.

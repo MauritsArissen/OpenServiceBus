@@ -1,48 +1,30 @@
-import { CheckIcon, MinusIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import * as React from "react"
+import { cn } from "cn"
+import { Checkbox as CheckboxPrimitive } from "radix-ui"
+import { CheckIcon, MinusIcon } from "lucide-react"
 
-export function Checkbox({
-  checked,
-  indeterminate = false,
-  disabled = false,
-  onToggle,
+function Checkbox({
   className,
-  "aria-label": ariaLabel,
-}: {
-  checked: boolean;
-  indeterminate?: boolean;
-  disabled?: boolean;
-  onToggle: (e: React.MouseEvent) => void;
-  className?: string;
-  "aria-label"?: string;
-}) {
+  ...props
+}: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={indeterminate ? "mixed" : checked}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(e);
-      }}
+    <CheckboxPrimitive.Root
+      data-slot="checkbox"
       className={cn(
-        "flex size-8 shrink-0 cursor-pointer items-center justify-center outline-none sm:size-6",
-        disabled && "cursor-not-allowed",
-        className,
+        "group/checkbox peer relative flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-input transition-colors outline-none group-has-disabled/field:opacity-50 group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-input after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground group-has-[:focus-visible]/field-label:data-checked:border-primary dark:data-checked:bg-primary dark:data-[state=indeterminate]:bg-primary",
+        className
       )}
+      {...props}
     >
-      <span
-        className={cn(
-          "flex size-4 items-center justify-center rounded-[4px] border border-input bg-background text-primary-foreground shadow-xs transition-colors",
-          (checked || indeterminate) && "border-primary bg-primary",
-          disabled && "opacity-40",
-        )}
+      <CheckboxPrimitive.Indicator
+        data-slot="checkbox-indicator"
+        className="grid place-content-center text-current transition-none [&>svg]:size-3.5"
       >
-        {indeterminate ? <MinusIcon className="size-3" /> : checked ? <CheckIcon className="size-3" /> : null}
-      </span>
-    </button>
-  );
+        <CheckIcon className="group-data-[state=indeterminate]/checkbox:hidden" />
+        <MinusIcon className="hidden group-data-[state=indeterminate]/checkbox:block" />
+      </CheckboxPrimitive.Indicator>
+    </CheckboxPrimitive.Root>
+  )
 }
+
+export { Checkbox }

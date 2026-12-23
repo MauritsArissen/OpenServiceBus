@@ -1,32 +1,31 @@
-# React + TypeScript + Vite
+# Explorer UI
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The single-page app of the OpenServiceBus Explorer: React, TypeScript, Vite, Tailwind CSS and
+[shadcn/ui](https://ui.shadcn.com) components. Features are documented in
+[docs/Explorer.md](../../../docs/Explorer.md).
 
-Currently, two official plugins are available:
+Requires an LTS release of Node.js: 22.18 or later.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev      # dev server with hot reload, proxies /api to the Explorer
+npm run lint
+npm test
+npm run build    # type check and build into ../wwwroot
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Structure
+
+| Path | Contents |
+| ---- | -------- |
+| `src/store.tsx` | connection, entities, selection and refresh state |
+| `src/lib/` | API client, formatting, theme, variables, message drafts |
+| `src/components/layout/` | top bar, sidebar, status bar |
+| `src/components/entity/` | namespace table, entity page, overview, rules, metrics |
+| `src/components/messages/` | message list, inspector, send form |
+| `src/components/library/` | canned messages and environments pages |
+| `src/components/dialogs/` | create, rule, dead-letter, resend and confirm dialogs |
+| `src/components/ui/` | shadcn/ui components, added with `npx shadcn add <name>` |
+
+Colors, radii and type sizes are design tokens in `src/index.css`, defined once for the light
+theme and once for the dark theme. Use the tokens instead of fixed colors in components.

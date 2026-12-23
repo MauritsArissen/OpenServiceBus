@@ -72,7 +72,7 @@ entity does not exist.
 
 ## Explorer
 
-Every queue, topic, and subscription card has a Purge button, and the sidebar has a
+Every queue, topic, and subscription page has a Purge button, and the sidebar menu has a
 purge-all action. Because purge is emulator-native, the Explorer first checks what it is
 connected to: on connect it reads the management API root (`GET /`), which identifies
 the broker (`"name": "OpenServiceBus"`) and advertises `"capabilities": ["purge"]`. The
