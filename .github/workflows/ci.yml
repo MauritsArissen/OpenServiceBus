@@ -31,6 +31,14 @@ jobs:
       - name: Install Azure Functions Core Tools
         run: npm install -g azure-functions-core-tools@4 --unsafe-perm true
 
+      - name: Explorer UI (lint, test, build)
+        working-directory: src/OpenServiceBus.Explorer/ui
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
       - name: Restore
         run: dotnet restore
 

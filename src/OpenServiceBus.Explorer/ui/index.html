@@ -6,28 +6,22 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <!-- No theme-color meta ON PURPOSE: iOS Safari's translucent chrome samples the page's
-         real pixels, which tracks the app theme, scrim overlays, everything - a fixed value
-         fights it and gets stuck. What makes the sampling correct: the pre-paint script below
-         applies the persisted theme class (so <html>'s bg-background is right from the first
-         frame, and dark mode doesn't flash light), and viewport-fit=cover extends the page
-         behind the URL pill; the app shell pads the bottom safe area. -->
     <script>
       (function () {
-        var dark = false;
+        var preference = null;
         try {
-          dark = localStorage.getItem("osb_theme") === "dark";
+          preference = localStorage.getItem("osb_theme");
         } catch (e) {
-          /* storage blocked - stay light */
+          preference = null;
         }
+        var dark =
+          preference === "dark" ||
+          (preference !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>OpenServiceBus Explorer</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>

@@ -22,7 +22,7 @@
 # ─── Explorer SPA stage ───────────────────────────────────────────────────────
 # Builds the React/shadcn UI into wwwroot. Kept separate so the .NET SDK image
 # needs no Node, and so this layer caches on ui/ changes alone.
-FROM node:22-alpine AS spa
+FROM node:26-alpine AS spa
 WORKDIR /ui
 COPY src/OpenServiceBus.Explorer/ui/package.json src/OpenServiceBus.Explorer/ui/package-lock.json ./
 RUN npm ci

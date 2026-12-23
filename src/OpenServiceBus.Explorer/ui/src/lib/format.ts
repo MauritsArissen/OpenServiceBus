@@ -34,6 +34,25 @@ export function secondsToTimeSpan(seconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
+export function brokerHost(connectionString: string): string {
+  return /Endpoint=sb:\/\/([^;/]+)/i.exec(connectionString)?.[1] ?? "No endpoint";
+}
+
+export function formatSize(bytes: number | null | undefined): string {
+  if (bytes == null) return "?";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function formatCountdown(iso: string | null | undefined, now: number): string {
+  if (!iso) return "";
+  const left = Math.round((new Date(iso).getTime() - now) / 1000);
+  if (Number.isNaN(left)) return "";
+  if (left <= 0) return "expired";
+  return left < 60 ? `${left}s` : `${Math.floor(left / 60)}m ${String(left % 60).padStart(2, "0")}s`;
+}
+
 // ---- entity addressing (string conventions shared with the backend) ----
 
 export const DLQ_SUFFIX = "/$DeadLetterQueue";

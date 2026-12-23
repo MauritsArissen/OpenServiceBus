@@ -19,41 +19,47 @@ port) and messaging through the real `ServiceBusClient` - the JSON REST API (def
 ## Layout
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│ OpenServiceBus / orders                          ● connected  ⚙ ☾  │
-├─────────────┬───────────────────────────────────────────────────────┤
-│ Search…     │  orders                              [Queue]          │
-│             │  12 active · lock 60s · ttl ∞                         │
-│ QUEUES   3  │                                                       │
-│ • orders 12 │  Overview | Send | Receive (3) | Dead-letter | Metrics│
-│   $DLQ    0 │  ─────────                                            │
-│ • billing 0 │                                                       │
-│             │  (selected tab content)                               │
-│ TOPICS   2  │                                                       │
-│ ▼ events    │                                                       │
-│   ↳ all   5 │                                                       │
-│   ↳ eu    3 │                                                       │
-│ ▼ logs      │                                                       │
-│             │                                                       │
-│ ⚙ Connection│                                                       │
-└─────────────┴───────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ OpenServiceBus  Entities  Canned messages  Environments    localhost:5672    │
+│                                             Connected  Environment  Refresh  │
+├──────────────────────┬───────────────────────────────────────────────────────┤
+│ Filter entities   +  │ orders                        [Active v] Purge Delete │
+│ Name     Active  DLQ │ Active 13  Dead-lettered 7  Lock duration 1m  ...     │
+│ Queues 2             │ Overview  Send  Receive  Dead-letter 7  Metrics       │
+│   orders     13    7 ├──────────────────────────────────┬────────────────────┤
+│   billing     0    0 │ Seq  Message ID   Subject   Lock │ ord-10496          │
+│ Topics 1             │  12  ord-10493    created   None │ Body               │
+│ v events      8    0 │  15  ord-10496    express   None │ { "orderId": ... } │
+│     all       5    0 │  16  ord-10497    updated   None │ Properties         │
+│     eu        3    0 │                                  │                    │
+├──────────────────────┴──────────────────────────────────┴────────────────────┤
+│ 2 queues, 1 topic, 2 subscriptions                 OpenServiceBus / Explorer │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The top bar switches between the three pages and holds the connection, the active
+environment, the refresh controls and the theme. The namespace table is the landing page:
+every entity with its counts, size and status. Selecting an entity opens its tabs, and
+selecting a message opens it in the inspector next to the list. The borders of the sidebar
+and the inspector can be dragged, and the widths are remembered per browser.
 
 ## Features
 
-- **Entity tree** - queues + DLQ siblings, topics with collapsible subscription children
-  and per-subscription DLQs. Live filter box. Click any entity to inspect.
-- **Create dropdown** - modals for queue, topic, subscription with **every** feature flag
+- **Entity tree** - queues and topics with collapsible subscriptions, each with aligned
+  active and dead-letter counts, plus the number of messages you hold locked. Live filter
+  box. Click any entity to inspect; its dead-letter queue is a tab of the entity.
+- **Create menu** - dialogs for queue, topic, subscription with **every** feature flag
   exposed: lock duration, max-delivery, TTL, sessions, dedup + window,
   forward-to + forward-DLQ-to.
 - **Overview tab** - full property dump, quick-action buttons (Send, Receive, Manage rules).
 - **Send tab** - body editor, advanced fields (CorrelationId, Subject, ContentType,
   SessionId, PartitionKey, TTL, scheduled-for) and a custom application-properties editor
   (key/value rows). One click = real SDK send through the broker.
-- **Receive tab** - peek-lock messages stay locked until you settle them. Each message
-  shows id, sequence, delivery count, lock deadline, expires-at, dead-letter info,
-  application properties. Disposition buttons grouped by intent: Complete (success),
-  Abandon / Renew / Defer (neutral), DLQ (danger). Session ID input surfaces on
+- **Receive tab** - peek-lock messages stay locked until you settle them. The list
+  shows sequence, id, subject, delivery count and lock countdown; the inspector shows the
+  formatted body, application properties, system properties and dead-letter info.
+  Complete, Abandon, Renew lock, Defer and Dead-letter are in the inspector and in the
+  menu of each row. Session ID input surfaces on
   session-enabled entities only.
 - **Peek cursor** - browsing works the way the real Service Bus SDKs enumerate a queue:
   the first Peek anchors at the head, and a **Peek next** button continues from the last
@@ -90,21 +96,26 @@ port) and messaging through the real `ServiceBusClient` - the JSON REST API (def
   portal and the community Service Bus Explorer implement, riding plain SDK calls, so it
   also works against a real Azure namespace.
 - **Rules tab** (subscriptions only) - SQL / Correlation / True / False editor with
-  examples in the help text. `$Default` rule visually distinguished from custom rules.
+  a syntax reference in the dialog. Correlation rules cover every system property and
+  custom application properties. The `$Default` rule is labelled as created with the
+  subscription.
 - **Purge** - a per-entity Purge button (queue + DLQ, topic across subscriptions,
-  single subscription) and a sidebar purge-all action, both behind a confirm dialog.
+  single subscription) and a purge-all action in the sidebar menu, both behind a confirm dialog.
   Purge is OpenServiceBus-native (real Service Bus has no purge API), so the buttons
   only enable when the connect ping's management probe identifies the broker as
   OpenServiceBus advertising the `purge` capability - see [Purge](Purge).
 - **Metrics tab** - live throughput (new / completed / dead-lettered per interval) and
   message-count charts per entity, sampled every 15s while the Explorer runs, with a
   30 min - 24 h window selector. History is in-memory only and resets with the Explorer.
-- **Auto-refresh** - topbar interval selector (off / 1-60s) that re-polls entity lists
+- **Auto-refresh** - interval selector in the top bar (manual / 1-60s) that re-polls entity lists
   and counts. Message lists and rules refresh on explicit actions, not on the timer.
 - **Responsive layout** - below tablet width the sidebar becomes an off-canvas drawer
   and toasts pop from the top of the screen instead of the bottom-right corner; the
   whole UI works on a phone.
-- **Light/dark theme** with persisted preference.
+- **Theme** - light, dark or system. System is the default and follows the operating
+  system while the page is open; an explicit choice is remembered per browser.
+- **No external assets** - fonts are bundled, so the Explorer renders the same without
+  internet access.
 
 ## Canned messages
 
@@ -117,7 +128,7 @@ before its own SDK send.
   strategy) and hit "Save as canned". A canned message is scoped to the entity it was
   saved on or to "any entity"; the Send tab's picker only offers the ones that apply to
   the selected entity.
-- **Manage** - the sidebar's "Canned messages" entry (and the Send tab's Manage button)
+- **Manage** - "Canned messages" in the top bar (and the Send tab's Manage button)
   opens a master-detail management page: a row list of the library on the left, an
   INLINE editor on the right with every Send field, explicit Save/Revert with an
   unsaved-changes indicator, plus duplicate, delete and create-from-scratch - no
@@ -191,22 +202,22 @@ active per browser, referenced in payloads as `{{key}}`.
 - **Define** sets like `Card of Alice` (`cardnumber = 123400000`, `cardholder = alice`)
   and `Card of Bob`; a canned message writes
   `{ "cardnr": {{cardnumber}}, "cardholder": "{{cardholder}}" }` and switching the
-  active environment in the topbar changes what the same send produces.
+  active environment in the top bar changes what the same send produces.
 - **Namespace split** - plain `{{key}}` resolves from the active environment; `{{$...}}`
   stays reserved for the built-in dynamic variables, exactly like Postman. Environment
   resolution runs FIRST, so an environment value may itself contain `{{$guid}}` and
   still resolve per message copy. Disabled values never resolve; unresolved names are
   sent verbatim with a warning toast, and the composer highlights them: blue when the
-  active environment resolves them (hover a chip to see the value), amber when not.
+  active environment resolves them (hover a token to see the value), amber when not.
 - **Applies everywhere variables apply**: body, MessageId, CorrelationId, Subject,
   ReplyTo, To, SessionId, PartitionKey, application property values - in the Send tab
   and canned messages alike. The active environment is a per-browser choice
   (localStorage); the library of environments is shared Explorer state.
-- **Manage** via the sidebar's Environments entry: the same master-detail page as the
+- **Manage** via Environments in the top bar: the same master-detail page as the
   canned library - environment rows on the left (active one marked), an inline editor
   on the right with per-value enable toggles and Save/Revert, plus set-active,
-  duplicate, delete, import and export. The topbar's globe pill switches the active
-  environment from anywhere. Import accepts Postman environment exports directly
+  duplicate, delete, import and export. The environment menu in the top bar switches the
+  active environment from anywhere. Import accepts Postman environment exports directly
   (extra Postman fields are ignored); export downloads the same shape.
 - **File backing** - `OSB_EXPLORER_ENVIRONMENTS_FILE` works exactly like the canned
   message library file: loaded at startup, written back on edit, `Reload from file`
@@ -214,19 +225,22 @@ active per browser, referenced in payloads as `{{key}}`.
   session-local, and the hosted demo resets both libraries on its 30-minute cadence.
   Out of scope by design: Postman's initial/current value split, secret masking, sync.
 
-## Connection panel
+## Connection menu
 
-Bottom of the sidebar is a collapsible **Connection** drawer with the SDK connection
-string and management URL. Persisted in localStorage so it survives refreshes.
+The connection menu in the top bar shows the broker address and its state, and holds the SDK
+connection string and management URL. Persisted in localStorage so it survives refreshes.
 
 The "Connect" button probes all three planes - `/health` (JSON REST), an SDK
 `ServiceBusClient` construction (AMQP), and a real `GetNamespacePropertiesAsync` round
-trip through the ATOM management API (`atom` line in the result panel).
+trip through the ATOM management API. The menu lists the result of each probe. When the ATOM
+probe fails the state is "Connection failed" and the entity list is cleared, so entities of
+a previous broker are never shown for an unreachable one.
 
 ## Architecture note
 
-The Explorer is its own ASP.NET Core app (`OpenServiceBus.Explorer`) hosting a static HTML
-page + a thin backend at `/api/*` that:
+The Explorer is its own ASP.NET Core app (`OpenServiceBus.Explorer`) hosting a React
+single-page app (Vite, Tailwind CSS, shadcn/ui; source in `src/OpenServiceBus.Explorer/ui`)
++ a thin backend at `/api/*` that:
 
 - Drives queue/topic/subscription/rule CRUD through the real
   `ServiceBusAdministrationClient` - the same ATOM management protocol every SDK admin
@@ -243,5 +257,5 @@ increments delivery count; dead-lettering routes to the real DLQ.
 
 - [Canned Messages & Environments](Canned-Messages) - the full reference: library file
   workflow, environments, every dynamic variable, and the /api endpoints.
-- [Configuration](Configuration) - every per-entity setting the modals expose.
+- [Configuration](Configuration) - every per-entity setting the dialogs expose.
 - [Architecture](Architecture) - how the Explorer fits in the assembly graph.

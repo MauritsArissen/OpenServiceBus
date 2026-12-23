@@ -1,4 +1,4 @@
-import type { MetricSample } from "@/lib/api";
+import type { MetricSample } from "./api.ts";
 
 export type Bucket = {
   t: number; // bucket end (unix seconds)

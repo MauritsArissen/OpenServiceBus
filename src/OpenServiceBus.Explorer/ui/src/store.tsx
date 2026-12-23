@@ -6,7 +6,6 @@ import { dlqAddress, entityAddress, isMainQueue, type Selected } from "@/lib/for
 // localStorage keys preserved from the original explorer.
 const LS_CONN = "osb_conn";
 const LS_MGMT = "osb_mgmt";
-export const LS_THEME = "osb_theme";
 export const LS_ACTIVE_ENV = "osb-active-environment";
 
 const DEFAULT_CONN =
@@ -28,7 +27,7 @@ export type DialogState =
   | { type: "rule"; topic: string; sub: string; edit?: import("@/lib/api").RuleInfo }
   | { type: "deadletter"; target: string; lockTokens: string[] }
   | { type: "resend"; target: string; sequenceNumbers: number[] }
-  | { type: "confirm"; title: string; description: string; destructive?: boolean; action: () => Promise<void> | void }
+  | { type: "confirm"; title: string; description: string; destructive?: boolean; confirmLabel?: string; action: () => Promise<void> | void }
   | { type: "saveCanned"; draft: import("@/lib/api").CannedMessage }
   | null;
 
@@ -63,8 +62,6 @@ type Store = {
   selected: Selected | null;
   select: (s: Selected | null) => void;
   descriptorFor: (s: Selected) => QueueInfo | undefined;
-  /** Active count of an entity address's /$DeadLetterQueue sibling (0 if none). */
-  dlqCount: (address: string) => number;
 
   locked: Record<string, Record<string, TrackedMessage>>;
   peeked: Record<string, MessageDto[]>;
@@ -159,17 +156,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [conn]);
 
+  const connectAttempt = useRef(0);
   const connect = useCallback(async (connOverride?: string, mgmtOverride?: string) => {
     const c = connOverride ?? conn;
     const m = mgmtOverride ?? mgmt;
+    const attempt = ++connectAttempt.current;
     setStatus("pending");
     setPingResult(null);
     try {
       const r = await explorerApi.ping(c, m);
+      if (attempt !== connectAttempt.current) return;
       setPingResult(r);
+      if (r.atomManagement.startsWith("error")) {
+        setStatus("err");
+        setQueues([]);
+        setTopics([]);
+        setSubsByTopic({});
+        toast.error("The broker cannot be reached. The connection menu shows the details.");
+        return;
+      }
       setStatus("ok");
       await refresh(c);
     } catch (e) {
+      if (attempt !== connectAttempt.current) return;
       setStatus("err");
       setPingResult(null);
       toast.error("Connect failed: " + (e as Error).message);
@@ -212,15 +221,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return subsByTopic[s.name]?.find((x) => x.name === s.sub);
     },
     [queues, topics, subsByTopic],
-  );
-
-  // A queue/subscription's dead-letter count is the active count of its separate
-  // "…/$DeadLetterQueue" entity - which the raw queue list already contains.
-  const dlqCount = useCallback(
-    (address: string): number =>
-      queues.find((q) => q.name.toLowerCase() === (address + "/$DeadLetterQueue").toLowerCase())
-        ?.activeMessageCount ?? 0,
-    [queues],
   );
 
   const lockedCount = useCallback(
@@ -357,7 +357,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       demoMode, resetIntervalSeconds, version, cannedFile,
       queues: queues.filter((q) => isMainQueue(q.name)),
       topics, subsByTopic, loading, refresh,
-      selected, select, descriptorFor, dlqCount,
+      selected, select, descriptorFor,
       locked, peeked, peekCursor, lockedCount, setPeekedFor, setPeekCursor, trackLocked, untrack, untrackMany,
       updateLockedUntil, clearEntityLocal,
       dialog, setDialog,
@@ -367,7 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       view, setView,
     }),
     [conn, mgmt, setConn, setMgmt, status, pingResult, connect, demoMode, resetIntervalSeconds, version, cannedFile, queues, topics, subsByTopic, loading,
-     refresh, selected, select, descriptorFor, dlqCount, locked, peeked, peekCursor, lockedCount, setPeekedFor, setPeekCursor, trackLocked,
+     refresh, selected, select, descriptorFor, locked, peeked, peekCursor, lockedCount, setPeekedFor, setPeekCursor, trackLocked,
      untrack, untrackMany, updateLockedUntil, clearEntityLocal, dialog, canned, refreshCanned, view,
      environments, refreshEnvironments, activeEnvironment, setActiveEnvironment, activeEnvValues, environmentsFile],
   );
