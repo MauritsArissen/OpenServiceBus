@@ -1,6 +1,6 @@
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Options;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using NovaBank.Api.Api;
 using NovaBank.Api.Configuration;
 using NovaBank.Api.Infrastructure;

@@ -7,7 +7,7 @@ replacement for Azure Service Bus.
 
 What it demonstrates:
 
-- `Microsoft.Azure.Functions.Worker` isolated-worker model targeting `.NET 8`.
+- `Microsoft.Azure.Functions.Worker` isolated-worker model targeting `.NET 10`.
 - Peek-lock receive via `ServiceBusTrigger`, with `autoCompleteMessages` on (default).
 - Writes the message id of every processed message to a sentinel file so an external
   harness can assert delivery.

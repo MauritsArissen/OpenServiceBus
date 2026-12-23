@@ -5,7 +5,7 @@
     settings (TreatWarningsAsErrors, packaging metadata, ...) leak into it.
   -->
   <PropertyGroup>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

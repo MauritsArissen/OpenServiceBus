@@ -40,7 +40,7 @@
     </g>
     <g transform="translate(348, 420)">
       <rect width="148" height="40" rx="20" fill="#171717" stroke="#262626"/>
-      <text x="74" y="27" text-anchor="middle" fill="#d4d4d4">.NET 8 &amp; 10</text>
+      <text x="74" y="27" text-anchor="middle" fill="#d4d4d4">.NET 10 LTS</text>
     </g>
     <g transform="translate(512, 420)">
       <rect width="116" height="40" rx="20" fill="#171717" stroke="#262626"/>

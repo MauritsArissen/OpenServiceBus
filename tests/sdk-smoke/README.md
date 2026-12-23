@@ -7,7 +7,7 @@ The four official Azure Service Bus client stacks speak measurably different AMQ
 | .NET     | Microsoft.Azure.Amqp | Sets reply-link target addresses, string message-ids; also covered by `dotnet test` |
 | Node.js  | rhea                 | Attaches reply links with an **empty target address**, reply-to == link name (issue #1) |
 | Java     | proton-j             | **ulong message-ids**, fixed `cbs-client-reply-to` reply address (issue #1)       |
-| Python   | pyamqp               | **Hard-indexes optional trailing frame fields** (open[9], begin[7], attach[13]), full-URI entity addresses |
+| Python   | pyamqp               | **Hard-indexes optional trailing frame fields** (open[9], begin[7], attach[13]), full-URI entity addresses; since 7.15 opening the link counts toward `max_wait_time` |
 
 Passing one SDK proves little about the others - issue #1 (Node and Java SDKs completely
 unable to connect) shipped through a fully green .NET suite, and the first Python run

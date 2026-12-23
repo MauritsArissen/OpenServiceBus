@@ -20,13 +20,13 @@
     <dependency>
       <groupId>com.azure</groupId>
       <artifactId>azure-messaging-servicebus</artifactId>
-      <version>7.17.11</version>
+      <version>7.19.2</version>
     </dependency>
     <!-- Quiet SLF4J's "no provider" warning; smoke output goes to stdout anyway. -->
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-nop</artifactId>
-      <version>2.0.16</version>
+      <version>2.0.20</version>
     </dependency>
   </dependencies>
 
@@ -35,7 +35,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>exec-maven-plugin</artifactId>
-        <version>3.5.0</version>
+        <version>3.8.0</version>
         <configuration>
           <mainClass>io.openservicebus.smoke.Smoke</mainClass>
         </configuration>

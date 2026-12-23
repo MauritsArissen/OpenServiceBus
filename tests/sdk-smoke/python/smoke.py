@@ -672,6 +672,7 @@ def run() -> None:
 
         def ml_attach(receiver):
             try:
+                receiver.__enter__()
                 receiver.receive_messages(max_message_count=1, max_wait_time=1)
             except Exception as ex:  # noqa: BLE001 - recorded, reported by the check
                 ml_errors.append(type(ex).__name__)
@@ -684,8 +685,8 @@ def run() -> None:
             ml_msgs = ml_receiver.receive_messages(max_message_count=1, max_wait_time=10)
             for ml_msg in ml_msgs:
                 ml_receiver.complete_message(ml_msg)
-        for receiver in ml_receivers:
-            receiver.close()
+        with ThreadPoolExecutor(max_workers=32) as pool:
+            list(pool.map(lambda receiver: receiver.close(), ml_receivers))
         ml_ok = not ml_errors and len(ml_msgs) == 1 and ml_msgs[0].message_id == f"ml-{stamp}"
         check("many links", ml_ok, "" if ml_ok else (ml_errors[0] if ml_errors else "no message"))
         http("DELETE", f"{base}/{ml_queue}?api-version=2021-05")

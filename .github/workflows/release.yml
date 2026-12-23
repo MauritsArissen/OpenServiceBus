@@ -47,9 +47,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -102,9 +100,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
         # NOTE: deliberately no `source-url:` here. That option injects an extra source into
         # the global nuget.config which trips NU1507 under Central Package Management
         # (multiple sources without explicit mapping = restore error). Auth for nuget push

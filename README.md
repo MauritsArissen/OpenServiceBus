@@ -348,13 +348,13 @@ Multi-page guides in [`docs/`](docs/) - also published to the [GitHub Wiki](http
 ## Development
 
 ```bash
-dotnet build         # multi-targets net8.0 + net10.0
+dotnet build         # targets net10.0 (LTS)
 dotnet test          # full regression suite (~210 tests)
 docker build -t openservicebus:dev .
 ```
 
 The Azure Functions integration test requires `func` (Azure Functions Core Tools v4)
-and the .NET 8 runtime; it skips when either is missing. See [Contributing](docs/Contributing.md)
+and the .NET 10 runtime; it skips when either is missing. See [Contributing](docs/Contributing.md)
 for repo conventions, the release flow, and how to add a new milestone.
 
 ---
